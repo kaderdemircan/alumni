@@ -98,7 +98,7 @@ class UserModel {
             }));
         } catch (error) {
             return this.users.filter(u => includePending || u.role !== 'alumni' || u.alumni_verification !== 'pending')
-                .map(({ password_hash, graduation_details, admin_language, admin_theme, ...u }) => u);
+                .map(({ password_hash, graduation_details, admin_language, admin_theme, alumni_profile, career_history, networking_preferences, ...u }) => u);
         }
     }
 
@@ -267,16 +267,26 @@ class UserModel {
         if (verification && (!graduationDetails || graduationDetails.length > 500)) {
             return { success: false, error: 'Enter your university, degree program, and graduation year (up to 500 characters).' };
         }
+        let alumniFields = {};
+        if (role === 'alumni') {
+            try {
+                alumniFields = require('./alumniAnalytics').readAlumniFields(userData);
+            } catch (error) {
+                return { success: false, error: error.message };
+            }
+        }
         const status = admin && userData.status === 'inactive' ? 'inactive' : 'active';
         const password_hash = this.hashPassword(password);
 
         // 5. Database persistence
         try {
             const res = await db.query(
-                `INSERT INTO users (name, surname, age, birthday, email, password_hash, city, phone, bio, status, role, graduation_details, alumni_verification)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                `INSERT INTO users (name, surname, age, birthday, email, password_hash, city, phone, bio, status, role, graduation_details, alumni_verification, graduation_year, faculty, department, country, employment_status)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
                  RETURNING id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, status;`,
-                [name, surname, age, birthday, email, password_hash, city, phone, bio, status, role, graduationDetails || null, verification]
+                [name, surname, age, birthday, email, password_hash, city, phone, bio, status, role, graduationDetails || null, verification,
+                    alumniFields.graduation_year, alumniFields.faculty, alumniFields.department,
+                    alumniFields.country, alumniFields.employment_status]
             );
 
             if (res.rows.length > 0) {
@@ -312,6 +322,7 @@ class UserModel {
             email,
             city,
             role,
+            ...alumniFields,
             status, phone, bio, graduation_details: graduationDetails || null, alumni_verification: verification,
             created_at: new Date().toISOString()
         };
@@ -355,8 +366,37 @@ class UserModel {
         }
     }
 
+    localMemberIds() {
+        return new Set(this.users.map(user => Number(user.id)));
+    }
+
+    localCareerMembers() {
+        return this.users.filter(user => (user.role || 'alumni') === 'alumni' && user.alumni_verification !== 'pending')
+            .map(({ id, name, surname, employment_status, career_history }) =>
+                ({ id, name, surname, employment_status, career_history }));
+    }
+
+    localNetworkMembers() {
+        return this.users.filter(user => ['alumni', 'student'].includes(user.role) && user.password_hash &&
+            user.status !== 'inactive' && user.alumni_verification !== 'pending');
+    }
+
+    updateLocalCareer(id, change, closeCurrent, validateTimeline) {
+        const user = this.users.find(member => member.id === Number(id) && member.role === 'alumni');
+        if (!user) return false;
+        const history = user.career_history || [];
+        if (closeCurrent) validateTimeline(history.filter(entry => entry.is_current), change);
+        user.career_history = history.map(entry => closeCurrent && entry.is_current
+            ? { ...entry, is_current: false, end_date: change.effective }
+            : entry);
+        if (change.entry) user.career_history.push(change.entry);
+        if (change.status) user.employment_status = change.status;
+        this._saveFallback();
+        return true;
+    }
+
     async updateAccount(id, changes) {
-        const fields = ['name', 'surname', 'email', 'age', 'birthday', 'city', 'phone', 'bio', 'role', 'status', 'password_hash', 'admin_language', 'admin_theme'];
+        const fields = ['name', 'surname', 'email', 'age', 'birthday', 'city', 'phone', 'bio', 'role', 'status', 'password_hash', 'admin_language', 'admin_theme', 'graduation_year', 'faculty', 'department', 'country', 'employment_status', 'alumni_profile', 'networking_preferences'];
         const entries = fields.filter(key => changes[key] !== undefined).map(key => [key, changes[key]]);
         if (!entries.length) return false;
         try {
@@ -382,13 +422,13 @@ class UserModel {
      * @param {number|string} id
      * @returns {Promise<Object|null>}
      */
-    async getById(id, { includePending = true } = {}) {
+    async getById(id, { includePending = true, includeAlumniProfile = false, includeCareer = false } = {}) {
         const numericId = parseInt(id, 10);
         if (isNaN(numericId)) return null;
 
         try {
             const res = await db.query(
-                "SELECT id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, role, status, phone, bio, alumni_verification FROM users WHERE id = $1 AND ($2 OR role IS DISTINCT FROM 'alumni' OR alumni_verification IS DISTINCT FROM 'pending') LIMIT 1;",
+                "SELECT id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, role, status, phone, bio, alumni_verification, graduation_year, faculty, department, country, employment_status, alumni_profile FROM users WHERE id = $1 AND ($2 OR role IS DISTINCT FROM 'alumni' OR alumni_verification IS DISTINCT FROM 'pending') LIMIT 1;",
                 [numericId, includePending]
             );
             if (res.rows.length > 0) {
@@ -401,15 +441,18 @@ class UserModel {
                     birthday: r.birthday || '',
                     email: r.email || '',
                     city: r.city || '',
-                    role: r.role, status: r.status, phone: r.phone, bio: r.bio, alumni_verification: r.alumni_verification
+                    role: r.role, status: r.status, phone: r.phone, bio: r.bio, alumni_verification: r.alumni_verification,
+                    graduation_year: r.graduation_year, faculty: r.faculty, department: r.department,
+                    country: r.country, employment_status: r.employment_status,
+                    ...(includeAlumniProfile && { alumni_profile: Object.keys(r.alumni_profile || {}).length ? r.alumni_profile : null })
                 };
             }
             return null;
         } catch (error) {
             const user = this.users.find(u => u.id === numericId);
             if (!user || (!includePending && user.role === 'alumni' && user.alumni_verification === 'pending')) return null;
-            const { password_hash, graduation_details, admin_language, admin_theme, ...profile } = user;
-            return profile;
+            const { password_hash, graduation_details, admin_language, admin_theme, alumni_profile, career_history, networking_preferences, ...profile } = user;
+            return { ...profile, ...(includeAlumniProfile && { alumni_profile }), ...(includeCareer && { career_history }) };
         }
     }
 

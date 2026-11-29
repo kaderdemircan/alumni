@@ -201,3 +201,39 @@ html[data-site-theme="dark"] {
     border-color: #dbe6bb;
 }
 [data-site-theme="dark"] main > article .role { background: #dbe6bb; color: #17201c; }
+
+.alumni-profile { margin-block: 24px; }
+.alumni-profile-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.alumni-profile-title h2 { margin: 0; }
+.alumni-profile-grid, .alumni-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 14px; }
+.alumni-card { min-width: 0; margin: 0; padding: 16px; border: 1px solid #dce5dc; border-radius: 12px; }
+.alumni-card :is(h3, h4, legend) { font-weight: 650; color: inherit; margin: 0 0 8px; }
+.alumni-card h4 { margin-top: 10px; }
+.alumni-fields { display: grid; gap: 8px; margin: 0; }
+.alumni-fields dt { font-weight: 650; }
+.alumni-fields dd { margin: 0; overflow-wrap: anywhere; }
+.alumni-history { padding-inline-start: 20px; }
+.alumni-history li { overflow-wrap: anywhere; }
+.alumni-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.alumni-chips li { max-width: 100%; overflow-wrap: anywhere; margin: 0; padding: 4px 9px; border-radius: 8px; background: #e9efe4; color: #24362d; }
+.alumni-action { display: inline-block; padding: 8px 12px; border: 0; border-radius: 8px; background: #edf2d9; color: #24362d; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.alumni-action:hover { background: #e1eac4; }
+.alumni-form { margin-top: 20px; align-items: start; }
+.alumni-form label { display: block; margin-bottom: 10px; font-weight: 600; }
+.alumni-form label span { display: block; font-size: .875rem; font-weight: 400; }
+.alumni-form :is(input, textarea, select) { display: block; width: 100%; padding: 7px; margin-top: 4px; border: 1px solid #bfcabe; border-radius: 6px; font: inherit; background: transparent; color: inherit; }
+.alumni-form textarea { resize: vertical; }
+.alumni-form > .alumni-profile-title { grid-column: 1 / -1; justify-content: flex-start; }
+.alumni-error { margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: #fee2e2; color: #991b1b; }
+[data-site-theme="dark"] .alumni-card,
+[data-site-theme="dark"] .alumni-form :is(input, textarea, select) { border-color: #435348; }
+[data-site-theme="dark"] .alumni-chips li { background: #34463b; color: #edf2e9; }
+
+.alumni-form-compact { margin-top: 12px; }
+.alumni-form-compact label:not(:has(input[type="checkbox"])) { display: grid; gap: 4px; }
+.alumni-form-compact :is(input:not([type="checkbox"]), textarea) { width: 100%; padding: 6px; border: 1px solid #98a89b; border-radius: 6px; font: inherit; }
+.alumni-form-compact .alumni-action { margin-top: 6px; }
+
+.event-list { display: grid; gap: 14px; margin-top: 18px; }
+.event-card form { margin-top: 10px; }
+.event-description { white-space: pre-line; overflow-wrap: anywhere; }

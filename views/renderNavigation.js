@@ -8,6 +8,7 @@ const links = [
     ['/users', 'Directory', 'Üye Rehberi'],
     ['/announcements', 'Announcements', 'Duyurular'],
     ['/jobs', 'Careers', 'Kariyer'],
+    ['/events', 'Events', 'Etkinlikler'],
     ['/mentorship', 'Mentorship', 'Mentorluk'],
     ['/api/swagger', 'API Docs', 'API Belgeleri']
 ];

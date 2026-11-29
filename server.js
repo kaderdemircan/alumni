@@ -106,15 +106,6 @@ const server = http.createServer(async (req, res) => {
             });
         }
 
-        // ── Mentorship Hub ────────────────────────────────────────────────────
-        if (req.url === '/mentorship' && req.method === 'GET') {
-            return fs.readFile(path.join(__dirname, 'views', 'mentorship.html'), (err, content) => {
-                if (err) return errorHandler(req, res, err, 500);
-                res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-                res.end(renderNavigation(content.toString('utf8'), req));
-            });
-        }
-
         // ── Legacy route kept for backwards compatibility ─────────────────────
         if (req.url === '/alumni' && (req.method === 'GET' || req.method === 'POST')) {
             res.writeHead(200, { 'Content-Type': 'text/plain' });

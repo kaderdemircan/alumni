@@ -10,6 +10,13 @@ const Job = require('../models/jobPostingModel');
 const Application = require('../models/jobApplicationModel');
 const escapeHtml = require('../views/escapeHtml');
 const adminPreferences = require('../views/adminPreferences');
+const { getAnalytics, readAlumniFields } = require('../models/alumniAnalytics');
+const { report: loadCareerReport } = require('../models/alumniCareer');
+const Event = require('../models/eventModel');
+const { notice, adminEvents, eventForm, eventRoster } = require('../views/events');
+const readForm = require('../middleware/readForm');
+const { careerReport } = require('../views/careerNetwork');
+const { renderAnalytics, analyticsLabels } = require('../views/alumniAnalytics');
 const { sitePreferences, renderSiteSettings } = require('../views/sitePreferences');
 
 function redirect(res, path, result, action) {
@@ -50,7 +57,7 @@ function parseBody(req) {
 }
 
 // ── Shared nav/style snippet injected into every admin page ──────────────────
-const NAV_HTML = (activePage, { t }) => `
+const NAV_HTML = (activePage, { t, language }) => `
 <style>
   :root{--ink:#111;--cream:#fffefc;--yellow:#fef08a;--slate:#b6ced5;--border:#efeeeb;--red:#e74c3c;--green:#27ae60;}
   *{box-sizing:border-box;margin:0;padding:0;}
@@ -122,6 +129,19 @@ const NAV_HTML = (activePage, { t }) => `
   .alert{padding:12px 16px;border-radius:8px;font-size:13px;margin-bottom:20px;}
   .alert-success{background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;}
   .alert-danger{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;}
+  .analytics-total{max-width:650px;margin-bottom:18px;}
+  .analytics-note{margin:10px 0;color:inherit;opacity:.78;}
+  .analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start;}
+  .analytics-card{margin:0;}
+  .analytics-bars{list-style:none;display:grid;gap:12px;}
+  .analytics-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:4px;overflow-wrap:anywhere;}
+  .analytics-label span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .analytics-track{height:7px;border-radius:999px;background:#dce5df;overflow:hidden;}
+  .analytics-bar{height:100%;background:#54745e;border-radius:inherit;}
+  .analytics-bar--missing{background:#74818d;}
+  [data-theme="dark"] .analytics-track{background:#39463f;}
+  [data-theme="dark"] .analytics-bar{background:#a6c99a;}
+  [data-theme="dark"] .analytics-bar--missing{background:#aab8c1;}
   .review-list{display:grid;gap:12px;max-width:850px;margin-top:18px;}
   .review-card{margin:0;overflow-wrap:anywhere;}
   .review-card h2{margin-bottom:12px;}
@@ -165,6 +185,9 @@ const NAV_HTML = (activePage, { t }) => `
       <a href="/admin/users" class="${activePage==='users'?'active':''}"><span class="nav-icon">👥</span> ${t.users}</a>
       <a href="/admin/announcements" class="${activePage==='announcements'?'active':''}"><span class="nav-icon">📢</span> ${t.announcements}</a>
       <a href="/admin/jobs" class="${activePage==='jobs'?'active':''}"><span class="nav-icon">💼</span> ${t.jobs}</a>
+      <a href="/admin/events" class="${activePage === 'events' ? 'active' : ''}">${language === 'tr' ? 'Etkinlikler' : 'Events'}</a>
+      <a href="/admin/career" class="${activePage === 'career' ? 'active' : ''}">${language === 'tr' ? 'Kariyer Takibi' : 'Career Tracking'}</a>
+      <a href="/admin/analytics" class="${activePage === 'analytics' ? 'active' : ''}">${analyticsLabels[language].analytics}</a>
       <a href="/admin/alumni-review" class="${activePage === 'review' ? 'active' : ''}">${t.review}</a>
       <a href="/admin/profile" class="${activePage === 'profile' ? 'active' : ''}">${t.profile}</a>
       <a href="/admin/settings" class="${activePage === 'settings' ? 'active' : ''}">${t.settings}</a>
@@ -204,6 +227,64 @@ function sendPage(req, res, html) {
 
 // ═════════════════════════════════════════════════════════════════════════════
 class AdminController {
+
+    async events(req, res) {
+        const preferences = adminPreferences(sitePreferences(req));
+        const result = new URL(req.url, 'http://localhost').searchParams.get('result');
+        const html = NAV_HTML('events', preferences) +
+            topbar('Events', req.session, '<a href="/admin/events/new" class="btn btn-primary">Create Event</a>') +
+            adminEvents(await Event.list(), result) + '</div>' + NAV_CLOSE;
+        sendPage(req, res, html);
+    }
+
+    async eventManage(req, res, id, invalid = '') {
+        const preferences = adminPreferences(sitePreferences(req));
+        const event = id ? (await Event.list()).find(item => Number(item.id) === id) : null;
+        if (id && !event) {
+            res.writeHead(303, { Location: '/admin/events?result=missing' });
+            return res.end();
+        }
+        const result = new URL(req.url, 'http://localhost').searchParams.get('result');
+        const html = NAV_HTML('events', preferences) +
+            topbar(event ? 'Manage Event' : 'Create Event', req.session) + notice(result, invalid) +
+            eventForm(event || {}) + (event ? eventRoster(event, await Event.roster(id)) : '') + '</div>' + NAV_CLOSE;
+        sendPage(req, res, html);
+    }
+
+    async eventSave(req, res, id) {
+        const body = await readForm(req);
+        let details;
+        try { details = Event.parseEvent(body); }
+        catch (error) { return this.eventManage(req, res, id, error.message); }
+        const result = await Event.save(id, req.session.userId, details);
+        const location = id && result !== 'missing' ? '/admin/events/' + id : '/admin/events';
+        res.writeHead(303, { Location: location + '?result=' + result });
+        res.end();
+    }
+
+    async eventAttendance(req, res, id, member) {
+        const { action } = await readForm(req);
+        const result = await Event.markAttendance(id, member, action);
+        res.writeHead(303, { Location: '/admin/events/' + id + '?result=' + result });
+        res.end();
+    }
+
+    async career(req, res) {
+        const preferences = adminPreferences(sitePreferences(req));
+        const html = NAV_HTML('career', preferences) +
+            topbar(preferences.language === 'tr' ? 'Kariyer Takibi' : 'Career Tracking', req.session) +
+            careerReport(await loadCareerReport()) + '</div>' + NAV_CLOSE;
+        sendPage(req, res, html);
+    }
+
+    async analytics(req, res) {
+        const preferences = adminPreferences(sitePreferences(req));
+        const data = await getAnalytics();
+        const html = NAV_HTML('analytics', preferences) +
+            topbar(analyticsLabels[preferences.language].analytics, req.session) +
+            renderAnalytics(data, preferences.language) + '</div>' + NAV_CLOSE;
+        sendPage(req, res, html);
+    }
 
     async alumniReview(req, res) {
         const preferences = adminPreferences(sitePreferences(req));
@@ -480,6 +561,22 @@ class AdminController {
                         <div class="form-group"><label>Phone</label><input name="phone" value="${escapeHtml(user.phone||'')}"></div>
                     </div>
                     <div class="form-group" style="margin-bottom:20px;"><label>Bio</label><textarea name="bio" rows="3">${escapeHtml(user.bio||'')}</textarea></div>
+                    <fieldset class="form-card">
+                        <legend>Alumni Analytics</legend>
+                        <div class="form-row">
+                            <div class="form-group"><label for="edit-grad-year">Graduation Year</label><input id="edit-grad-year" type="number" min="1900" name="graduation_year" value="${escapeHtml(user.graduation_year)}"></div>
+                            <div class="form-group"><label for="edit-faculty">Faculty</label><input id="edit-faculty" name="faculty" maxlength="150" value="${escapeHtml(user.faculty)}"></div>
+                            <div class="form-group"><label for="edit-department">Department</label><input id="edit-department" name="department" maxlength="150" value="${escapeHtml(user.department)}"></div>
+                            <div class="form-group"><label for="edit-country">Country of Residence</label><input id="edit-country" name="country" maxlength="100" value="${escapeHtml(user.country)}"></div>
+                            <div class="form-group"><label for="edit-employment">Employment Status</label>
+                                <select id="edit-employment" name="employment_status">
+                                    <option value="">Not Reported</option>
+                                    ${Object.entries({ employed: 'Employed', seeking: 'Looking for Work', unemployed: 'Unemployed and Not Looking' }).map(([value, label]) =>
+                                        `<option value="${value}"${user.employment_status === value ? ' selected' : ''}>${label}</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+                    </fieldset>
                     <button type="submit" class="btn btn-primary">Save Changes →</button>
                     <a href="/admin/users" class="btn" style="background:#f4f5f7;color:#333;margin-left:8px;">Cancel</a>
                 </form>
@@ -513,6 +610,13 @@ class AdminController {
             city: body.city, phone: body.phone, bio: body.bio, birthday: body.birthday || null,
             age: body.age ? Number(body.age) : null, role: body.role, status: body.status
         };
+        if (body.role === 'alumni') {
+            try {
+                Object.assign(changes, readAlumniFields(body));
+            } catch (error) {
+                return redirect(res, editPage, { error: error.message });
+            }
+        }
         if (body.password) changes.password_hash = UserModel.hashPassword(body.password);
         const success = await UserModel.updateAccount(id, changes);
         redirect(res, '/admin/users', { success }, 'updated');

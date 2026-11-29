@@ -17,6 +17,8 @@
 const fs = require('fs');
 const path = require('path');
 const renderNavigation = require('../views/renderNavigation');
+const { loadProfile, parseProfile } = require('../models/alumniProfile');
+const { renderProfile, renderProfileForm } = require('../views/alumniProfile');
 const UserModel = require('../models/userModel');
 const session = require('../middleware/session');
 const { requireRole } = require('../middleware/auth');
@@ -304,7 +306,7 @@ class UserController {
             return renderHtmlPage(res, 400, 'Invalid ID', `<h2>Geçersiz ID</h2><p>Lütfen geçerli bir sayı girin.</p><a href="/users" class="btn">⬅️ Back to Directory</a>`);
         }
 
-        const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin' });
+        const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin', includeAlumniProfile: true, includeCareer: true });
         if (!user) {
             return renderHtmlPage(res, 404, 'Not Found', `<h2>Kullanıcı Bulunamadı</h2><p>ID #${numericId} numaralı mezun bulunamadı.</p><a href="/users" class="btn">⬅️ Back to Directory</a>`);
         }
@@ -318,6 +320,8 @@ class UserController {
             template = template.replace(/<!-- USER_SURNAME -->/g, () => escapeHtml(user.surname));
             template = template.replace(/<!-- USER_AGE -->/g, () => escapeHtml(user.age));
             template = template.replace(/<!-- USER_BIRTHDAY -->/g, () => escapeHtml(user.birthday));
+            const alumniProfile = user.role === 'alumni' ? renderProfile(await loadProfile(user), user.id === req.session.userId) : '';
+            template = template.replace('<!-- ALUMNI_PROFILE -->', () => alumniProfile);
 
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(renderNavigation(template, req));
@@ -521,18 +525,60 @@ class UserController {
         res.end();
     }
 
+    async editAlumniProfile(req, res) {
+        try {
+            const user = await UserModel.getById(req.session.userId, { includeAlumniProfile: true, includeCareer: true });
+            if (!user || user.role !== 'alumni') return this.handleLogout(req, res);
+            let info;
+            let error = '';
+            if (req.method === 'POST') {
+                let changes;
+                try {
+                    info = await parseRequestBody(req);
+                    changes = parseProfile(info);
+                } catch (invalid) {
+                    error = invalid.message;
+                }
+                if (changes) {
+                    if (!(await UserModel.updateAccount(user.id, changes))) return this.handleLogout(req, res);
+                    res.writeHead(303, { Location: '/profile?saved=true' });
+                    return res.end();
+                }
+            }
+            info = info || await loadProfile(user);
+            const template = await readTemplate(path.join(__dirname, '..', 'views', 'workspace.html'));
+            const replacements = {
+                TITLE: 'Edit Alumni Profile', ROLE: 'Alumni', NAME: req.session.name,
+                CONTENT: renderProfileForm(info, error)
+            };
+            const html = template.replace(/<!-- (TITLE|ROLE|NAME|CONTENT) -->/g, (_, key) =>
+                key === 'CONTENT' ? replacements[key] : escapeHtml(replacements[key]));
+            res.writeHead(error ? 400 : 200, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(renderNavigation(html, req));
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
     async workspace(req, res, role) {
         if (role) {
             if (!requireRole(req, res, role, 'admin')) return;
         }
         try {
-            const user = await UserModel.getById(req.session.userId);
+            const user = await UserModel.getById(req.session.userId, { includeAlumniProfile: !role, includeCareer: !role });
             if (!user) return this.handleLogout(req, res);
             const page = workspace(role || req.session.role);
             const template = await readTemplate(path.join(__dirname, '..', 'views', 'workspace.html'));
-            const content = role
+            let content = role
                 ? `<p>${page.summary}</p><ul>${page.links.map(([url, label]) => `<li><a href="${url}">${label}</a></li>`).join('')}</ul>`
                 : `<dl><dt>Email</dt><dd>${escapeHtml(user.email)}</dd><dt>City</dt><dd>${escapeHtml(user.city || '?')}</dd><dt>Birthday</dt><dd>${escapeHtml(user.birthday || '?')}</dd></dl>${req.session.pendingAlumni ? '<p>Your alumni registration is awaiting review.</p>' : `${user.role === 'alumni' && user.alumni_verification === 'approved' ? '<p>Alumni status verified.</p>' : ''}<a href="${page.path}">Open ${page.title}</a>`}`;
+            if (!role && user.role === 'alumni') {
+                const saved = new URL(req.url, 'http://localhost').searchParams.get('saved') === 'true';
+                if (saved) content += '<p role="status">Alumni profile saved.</p>';
+                if (!req.session.pendingAlumni) content += '<p><a href="/career">Career Tracking</a> · <a href="/mentorship">Networking &amp; Mentorship</a></p>';
+                content += renderProfile(await loadProfile(user), true);
+            }
+            if (!role) content += '<p><a href="/events/history">My Event History</a></p>';
             const replacements = { TITLE: role ? page.title : 'My Profile', ROLE: page.label, NAME: req.session.name };
             const html = template.replace(/<!-- (TITLE|ROLE|NAME|CONTENT) -->/g, (_, key) =>
                 key === 'CONTENT' ? content : escapeHtml(replacements[key]));

@@ -15,6 +15,29 @@ async function handleAdminRoutes(req, res) {
         await adminController.dashboard(req, res); return true;
     }
 
+    if (url === '/admin/events' && method === 'GET') {
+        await adminController.events(req, res); return true;
+    }
+    if (url === '/admin/events/new' && method === 'GET') {
+        await adminController.eventManage(req, res); return true;
+    }
+    const event = url.match(/^\/admin\/events\/(\d+)$/);
+    if (event && method === 'GET') {
+        await adminController.eventManage(req, res, Number(event[1])); return true;
+    }
+    if ((url === '/admin/events' || event) && method === 'POST') {
+        await adminController.eventSave(req, res, event ? Number(event[1]) : null); return true;
+    }
+    const attendee = url.match(/^\/admin\/events\/(\d+)\/attendees\/(\d+)$/);
+    if (attendee && method === 'POST') {
+        await adminController.eventAttendance(req, res, Number(attendee[1]), Number(attendee[2])); return true;
+    }
+    if (url === '/admin/career' && method === 'GET') {
+        await adminController.career(req, res); return true;
+    }
+    if (url === '/admin/analytics' && method === 'GET') {
+        await adminController.analytics(req, res); return true;
+    }
     if (url === '/admin/alumni-review' && method === 'GET') {
         await adminController.alumniReview(req, res); return true;
     }

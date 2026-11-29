@@ -106,6 +106,14 @@ async function initDb() {
 
         await query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '008_add_alumni_review.sql'), 'utf8'));
 
+        await query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '009_add_alumni_analytics.sql'), 'utf8'));
+
+        await query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '010_add_alumni_profile.sql'), 'utf8'));
+
+        await query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '011_add_career_network.sql'), 'utf8'));
+
+        await query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '012_add_event_engagement.sql'), 'utf8'));
+
         // 2. Announcements table
         await query(`
             CREATE TABLE IF NOT EXISTS announcements (

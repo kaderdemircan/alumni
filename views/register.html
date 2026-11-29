@@ -607,6 +607,21 @@
                         <textarea id="graduationDetails" name="graduation_details" class="form-input" maxlength="500"
                                   placeholder="University, degree program, and graduation year"></textarea>
                         <span class="input-hint">An administrator will review these details against university records.</span>
+                        <label class="form-label" for="graduationYear">Graduation Year</label>
+                        <input type="number" class="form-input" id="graduationYear" name="graduation_year" min="1900" placeholder="2024">
+                        <label class="form-label" for="alumniFaculty">Faculty</label>
+                        <input class="form-input" id="alumniFaculty" name="faculty" maxlength="150">
+                        <label class="form-label" for="alumniDepartment">Department</label>
+                        <input class="form-input" id="alumniDepartment" name="department" maxlength="150">
+                        <label class="form-label" for="alumniCountry">Country of Residence</label>
+                        <input class="form-input" id="alumniCountry" name="country" maxlength="100">
+                        <label class="form-label" for="employmentStatus">Employment Status</label>
+                        <select class="form-select" id="employmentStatus" name="employment_status">
+                            <option value="">Prefer not to say</option>
+                            <option value="employed">Employed</option>
+                            <option value="seeking">Looking for Work</option>
+                            <option value="unemployed">Unemployed and Not Looking</option>
+                        </select>
                     </div>
 
                     <div class="form-group">
@@ -718,10 +733,12 @@
             const form = document.getElementById('registerForm');
             const accountType = document.getElementById('role');
             const graduationDetails = document.getElementById('graduationDetails');
+            const alumniFields = document.getElementById('graduationFields');
+            document.getElementById('graduationYear').max = new Date().getFullYear();
             function updateGraduationFields() {
                 const isAlumni = accountType.value === 'alumni';
-                document.getElementById('graduationFields').hidden = !isAlumni;
-                graduationDetails.disabled = !isAlumni;
+                alumniFields.hidden = !isAlumni;
+                alumniFields.querySelectorAll('input, select, textarea').forEach(field => { field.disabled = !isAlumni; });
                 graduationDetails.required = isAlumni;
             }
             accountType.addEventListener('change', updateGraduationFields);
@@ -836,7 +853,8 @@
                     phone: document.getElementById('phone').value.trim(),
                     role: document.getElementById('role').value,
                     bio: document.getElementById('bio').value.trim(),
-                    graduation_details: graduationDetails.disabled ? undefined : graduationDetails.value.trim()
+                    ...Object.fromEntries([...new FormData(form)].filter(([name]) =>
+                        ['graduation_details', 'graduation_year', 'faculty', 'department', 'country', 'employment_status'].includes(name)))
                 };
 
                 // UI Loading state
