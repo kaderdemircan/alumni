@@ -1,5 +1,6 @@
 ﻿const { workspace } = require('../config/roles');
 const escapeHtml = require('./escapeHtml');
+const renderSettings = require('./renderSettings');
 
 const links = [
     ['/', 'Home'],
@@ -33,7 +34,7 @@ function renderNavigation(html, req) {
         : `${link('/login', 'Sign In', 'site-nav__button')}
            ${link('/register', 'Register', 'site-nav__button site-nav__button--primary')}`;
 
-    return html.replace('<!-- SITE_NAVIGATION -->', () => `
+    return renderSettings(html.replace('<!-- SITE_NAVIGATION -->', () => `
         <header class="site-nav"${isAdmin ? ' data-admin="true"' : ''}>
             <div class="site-nav__inner">
                 <a class="site-nav__brand" href="/">Alumni Network</a>
@@ -44,7 +45,7 @@ function renderNavigation(html, req) {
                     ${account}
                 </nav>
             </div>
-        </header>`);
+        </header>`));
 }
 
 module.exports = renderNavigation;

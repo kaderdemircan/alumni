@@ -61,9 +61,9 @@ const server = http.createServer(async (req, res) => {
         if (!allowRequest(req, res)) return;
         if (await handleAdminRoutes(req, res)) return;
         // ── Static assets ─────────────────────────────────────────────────────
-        if (req.url === '/nav.js' || req.url === '/nav.css') {
-            const isCss = req.url === '/nav.css';
-            return fs.readFile(path.join(__dirname, 'public', isCss ? 'nav.css' : 'nav.js'), (err, content) => {
+        if (/^\/(nav|settings)\.(css|js)$/.test(req.url)) {
+            const isCss = req.url.endsWith('.css');
+            return fs.readFile(path.join(__dirname, 'public', req.url.slice(1)), (err, content) => {
                 if (err) return errorHandler(req, res, err, 500);
                 res.writeHead(200, { 'Content-Type': isCss ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8' });
                 res.end(content);

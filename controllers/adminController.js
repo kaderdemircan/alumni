@@ -9,6 +9,7 @@ const Announcement = require('../models/announcementModel');
 const Job = require('../models/jobPostingModel');
 const Application = require('../models/jobApplicationModel');
 const escapeHtml = require('../views/escapeHtml');
+const renderSettings = require('../views/renderSettings');
 
 function redirect(res, path, result, action) {
     const query = result.success ? `${action}=true` : 'error=' + encodeURIComponent(result.error || 'The change could not be saved.');
@@ -164,7 +165,7 @@ function topbar(title, session, extraHtml = '') {
 
 function sendPage(res, html) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin — Alumni</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet"></head><body>${html}</body></html>`);
+    res.end(renderSettings(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin — Alumni</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet"></head><body>${html}</body></html>`));
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
