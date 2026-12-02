@@ -131,21 +131,21 @@ class MailService {
     getConfig() {
         const stored = readJsonFile(CONFIG_FILE, {});
         const envMode = process.env.MAILTRAP_MODE;
-        const mode = VALID_MODES.includes(stored.mode)
-            ? stored.mode
-            : (VALID_MODES.includes(envMode) ? envMode : 'sandbox_smtp');
+        const mode = VALID_MODES.includes(envMode)
+            ? envMode
+            : (VALID_MODES.includes(stored.mode) ? stored.mode : 'sandbox_smtp');
 
         return {
             mode,
             baseUrl: (stored.baseUrl || process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 8080}`).replace(/\/+$/, ''),
             fromName: sanitizeHeader(stored.fromName || process.env.MAIL_FROM_NAME || 'Alumni Tracking System'),
-            fromEmail: sanitizeHeader(stored.fromEmail || process.env.MAIL_FROM_EMAIL || 'noreply@alumni.example.com'),
+            fromEmail: sanitizeHeader(process.env.MAIL_FROM_EMAIL || stored.fromEmail || 'noreply@alumni.example.com'),
             host: sanitizeHeader(stored.host || process.env.MAILTRAP_HOST || 'sandbox.smtp.mailtrap.io'),
             port: Number(stored.port || process.env.MAILTRAP_PORT || 2525) || 2525,
-            user: String(stored.user ?? process.env.MAILTRAP_USER ?? '').trim(),
-            pass: String(stored.pass ?? process.env.MAILTRAP_PASS ?? '').trim(),
-            apiToken: String(stored.apiToken ?? process.env.MAILTRAP_API_TOKEN ?? '').trim(),
-            inboxId: String(stored.inboxId ?? process.env.MAILTRAP_INBOX_ID ?? '').trim()
+            user: String(stored.user || process.env.MAILTRAP_USER || '').trim(),
+            pass: String(stored.pass || process.env.MAILTRAP_PASS || '').trim(),
+            apiToken: String(process.env.MAILTRAP_API_TOKEN || '').trim(),
+            inboxId: String(stored.inboxId || process.env.MAILTRAP_INBOX_ID || '').trim()
         };
     }
 
@@ -172,7 +172,6 @@ class MailService {
             userMasked: maskSecret(cfg.user),
             hasPass: Boolean(cfg.pass),
             hasApiToken: Boolean(cfg.apiToken),
-            apiTokenMasked: maskSecret(cfg.apiToken),
             inboxId: cfg.inboxId
         };
     }
@@ -190,7 +189,6 @@ class MailService {
             port: Number.isInteger(portNum) && portNum > 0 && portNum <= 65535 ? portNum : (current.port || 2525),
             user: input.user !== undefined && String(input.user).trim() !== '' ? String(input.user).trim() : (current.user || ''),
             pass: input.pass !== undefined && String(input.pass).trim() !== '' ? String(input.pass).trim() : (current.pass || ''),
-            apiToken: input.apiToken !== undefined && String(input.apiToken).trim() !== '' ? String(input.apiToken).trim() : (current.apiToken || ''),
             inboxId: input.inboxId !== undefined ? String(input.inboxId).trim() : (current.inboxId || '')
         };
 
@@ -249,8 +247,8 @@ class MailService {
         let data = null;
         try { data = JSON.parse(raw); } catch { data = { raw }; }
 
-        if (!response.ok) {
-            const detail = data?.errors ? [].concat(data.errors).join('; ') : (data?.message || raw || `HTTP ${response.status}`);
+        if (!response.ok || data?.success !== true) {
+            const detail = data?.errors ? [].concat(data.errors).join('; ') : (data?.message || 'Mailtrap did not confirm acceptance');
             throw new Error(`Mailtrap API error (${response.status}): ${detail}`);
         }
 

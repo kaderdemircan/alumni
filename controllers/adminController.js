@@ -406,7 +406,7 @@ class AdminController {
         if (err) {
             alert = `<div class="alert alert-danger" role="alert">⚠️ ${escapeHtml(err)}</div>`;
         } else if (sent === 'true') {
-            alert = `<div class="alert alert-success" role="status">✅ Test email delivered via <strong>${escapeHtml(status.mode)}</strong>${info ? ` (${escapeHtml(info)})` : ''}.</div>`;
+            alert = `<div class="alert alert-success" role="status">✅ Mailtrap accepted the test email${info ? ` (${escapeHtml(info)})` : ''}.</div>`;
         } else if (sent === 'simulated') {
             alert = `<div class="alert alert-warning" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;" role="status">ℹ️ Mailtrap credentials are not configured yet — simulated delivery logged. ${info ? escapeHtml(info) : ''}</div>`;
         } else if (configSaved) {
@@ -427,7 +427,7 @@ class AdminController {
         }).join('') || '<tr><td colspan="7" style="text-align:center;color:#888;">No emails recorded yet.</td></tr>';
 
         const html = NAV_HTML('mail-test', preferences) +
-            topbar(t.mailTest, req.session, `<span class="badge ${status.configured ? 'badge-active' : 'badge-inactive'}">${status.configured ? 'Mailtrap Connected (' + escapeHtml(status.mode) + ')' : 'Mailtrap Not Configured'}</span>`) + `
+            topbar(t.mailTest, req.session, `<span class="badge ${status.configured ? 'badge-active' : 'badge-inactive'}">${status.configured ? 'Mailtrap Configured (' + escapeHtml(status.mode) + ')' : 'Mailtrap Not Configured'}</span>`) + `
             ${alert}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
                 <form class="form-card" method="POST" action="/admin/mail-test" style="margin-bottom:0;">
@@ -458,8 +458,8 @@ class AdminController {
                 <form class="form-card" method="POST" action="/admin/mail-test/config" style="margin-bottom:0;">
                     <h2>⚙️ Mailtrap.io Configuration</h2>
                     <p style="font-size:12px;color:#666;margin-bottom:14px;">
-                        1. Register at <a href="https://mailtrap.io" target="_blank" rel="noopener">mailtrap.io</a> and open <strong>Email Testing → Inboxes → SMTP Settings</strong> (or <strong>API Tokens</strong>).<br>
-                        2. Enter credentials here or set <code>MAILTRAP_*</code> in <code>.env</code>.
+                        1. Register at <a href="https://mailtrap.io" target="_blank" rel="noopener">mailtrap.io</a> and open <strong>Email Testing → Sandboxes → My Sandbox → Integration</strong>.<br>
+                        2. Set <code>MAILTRAP_API_TOKEN</code> in <code>.env</code> for HTTP API modes. Restart the app after changing <code>.env</code>. <code>MAILTRAP_MODE</code> and <code>MAIL_FROM_EMAIL</code> in <code>.env</code> take precedence over the saved form values.
                     </p>
                     <div class="form-row">
                         <div class="form-group">
@@ -507,8 +507,8 @@ class AdminController {
                     </div>
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="mt-token">API Token ${status.apiTokenMasked ? `<small style="color:#888;">(${escapeHtml(status.apiTokenMasked)})</small>` : ''}</label>
-                            <input id="mt-token" type="password" name="apiToken" placeholder="Optional for HTTP API modes">
+                            <span>API token ${status.hasApiToken ? 'configured' : 'required for HTTP API modes'}</span>
+                            <a href="https://mailtrap.io/sending/email_logs" target="_blank" rel="noopener noreferrer">View Mailtrap Email Logs</a>
                         </div>
                         <div class="form-group">
                             <label for="mt-inbox">Sandbox Inbox ID</label>
