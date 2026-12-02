@@ -37,6 +37,7 @@ const AnnouncementModel = require('./announcementModel');
 const JobPostingModel = require('./jobPostingModel');
 const JobApplicationModel = require('./jobApplicationModel');
 const SkillModel = require('./skillModel');
+const PasswordResetModel = require('./passwordResetModel');
 
 const relationships = {
     User: {
@@ -63,5 +64,6 @@ module.exports = {
     JobPostingModel,
     JobApplicationModel,
     SkillModel,
+    PasswordResetModel,
     relationships
 };

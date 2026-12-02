@@ -48,9 +48,17 @@ function handleApiUserRoutes(req, res) {
         return true;
     }
 
-    // 4. AUTH & REGISTRATION: /api/register and /api/auth/register
+    // 4. AUTH & REGISTRATION: /api/register, /api/auth/register, password reset
     if ((url === '/api/register' || url === '/api/auth/register') && method === 'POST') {
         ApiUserController.register(req, res);
+        return true;
+    }
+    if (url === '/api/auth/forgot-password' && method === 'POST') {
+        ApiUserController.forgotPassword(req, res);
+        return true;
+    }
+    if (url === '/api/auth/reset-password' && method === 'POST') {
+        ApiUserController.resetPassword(req, res);
         return true;
     }
 

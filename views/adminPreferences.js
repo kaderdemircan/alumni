@@ -13,7 +13,8 @@ const labels = {
         invalid: 'Choose a supported language and theme.', queue: 'Review pending applications',
         totalUsers: 'Total Users', applications: 'Applications', roleBreakdown: 'Role Breakdown',
         recentUsers: 'Recent Users', total: 'Total', allRoles: 'All accounts', posted: 'Published',
-        activeOpen: 'Job board', submitted: 'Submitted'
+        activeOpen: 'Job board', submitted: 'Submitted',
+        mailTest: 'Mail Test', services: 'External Services'
     },
     tr: {
         panel: 'Yönetim Paneli', overview: 'Genel Bakış', dashboard: 'Kontrol Paneli', manage: 'Yönetim',
@@ -29,7 +30,8 @@ const labels = {
         invalid: 'Desteklenen bir dil ve görünüm seçin.', queue: 'Bekleyen başvuruları incele',
         totalUsers: 'Toplam Kullanıcı', applications: 'Başvurular', roleBreakdown: 'Rollere Göre Dağılım',
         recentUsers: 'Son Kullanıcılar', total: 'Toplam', allRoles: 'Tüm hesaplar', posted: 'Yayımlandı',
-        activeOpen: 'İlan panosu', submitted: 'Gönderildi'
+        activeOpen: 'İlan panosu', submitted: 'Gönderildi',
+        mailTest: 'E-posta Testi', services: 'Dış Servisler'
     }
 };
 

@@ -69,6 +69,26 @@ function handleUserRoutes(req, res) {
         return true;
     }
 
+    // GET /forgot-password & POST /forgot-password
+    if (url === '/forgot-password' && method === 'GET') {
+        UserController.renderForgotPassword(req, res);
+        return true;
+    }
+    if (url === '/forgot-password' && method === 'POST') {
+        UserController.handleForgotPassword(req, res);
+        return true;
+    }
+
+    // GET /reset-password & POST /reset-password
+    if (url === '/reset-password' && method === 'GET') {
+        UserController.renderResetPassword(req, res);
+        return true;
+    }
+    if (url === '/reset-password' && method === 'POST') {
+        UserController.handleResetPassword(req, res);
+        return true;
+    }
+
     if (url === '/profile/edit' && (method === 'GET' || method === 'POST')) {
         UserController.editAlumniProfile(req, res);
         return true;

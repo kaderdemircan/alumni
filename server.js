@@ -49,6 +49,7 @@ const handleAnnouncementRoutes      = require('./routes/announcementRoutes');
 const handleApiJobRoutes            = require('./routes/apiJobRoutes');
 const handleApiJobApplicationRoutes = require('./routes/apiJobApplicationRoutes');
 const handleApiSkillRoutes          = require('./routes/apiSkillRoutes');
+const handleApiServiceRoutes        = require('./routes/apiServiceRoutes');
 
 // ── Server ────────────────────────────────────────────────────────────────────
 const server = http.createServer(async (req, res) => {
@@ -141,6 +142,7 @@ const server = http.createServer(async (req, res) => {
         if (handleApiJobRoutes(req, res))            return;
         if (handleApiJobApplicationRoutes(req, res)) return;
         if (handleApiSkillRoutes(req, res))          return;
+        if (await handleApiServiceRoutes(req, res))  return;
         if (handleApiAnnouncementRoutes(req, res))   return;
         if (handleAnnouncementRoutes(req, res))      return;
 

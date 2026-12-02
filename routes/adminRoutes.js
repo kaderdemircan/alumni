@@ -54,6 +54,18 @@ async function handleAdminRoutes(req, res) {
     if (url === '/admin/settings' && method === 'POST') {
         await adminController.saveSettings(req, res); return true;
     }
+    if (url === '/admin/mail-test' && method === 'GET') {
+        adminController.mailTest(req, res); return true;
+    }
+    if (url === '/admin/mail-test' && method === 'POST') {
+        await adminController.sendMailTest(req, res); return true;
+    }
+    if (url === '/admin/mail-test/config' && method === 'POST') {
+        await adminController.saveMailConfig(req, res); return true;
+    }
+    if (url === '/admin/services' && method === 'GET') {
+        await adminController.servicesPage(req, res); return true;
+    }
 
     // ── Users
     if (url === '/admin/users' && method === 'GET') { await adminController.usersList(req, res); return true; }

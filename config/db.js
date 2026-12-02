@@ -114,6 +114,8 @@ async function initDb() {
 
         await query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '012_add_event_engagement.sql'), 'utf8'));
 
+        await query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '013_add_password_resets.sql'), 'utf8'));
+
         // 2. Announcements table
         await query(`
             CREATE TABLE IF NOT EXISTS announcements (

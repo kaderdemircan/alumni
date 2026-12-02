@@ -18,6 +18,7 @@ const readForm = require('../middleware/readForm');
 const { careerReport } = require('../views/careerNetwork');
 const { renderAnalytics, analyticsLabels } = require('../views/alumniAnalytics');
 const { sitePreferences, renderSiteSettings } = require('../views/sitePreferences');
+const { mailService, geoWeatherService } = require('../services');
 
 function redirect(res, path, result, action) {
     const query = result.success ? `${action}=true` : 'error=' + encodeURIComponent(result.error || 'The change could not be saved.');
@@ -191,6 +192,9 @@ const NAV_HTML = (activePage, { t, language }) => `
       <a href="/admin/alumni-review" class="${activePage === 'review' ? 'active' : ''}">${t.review}</a>
       <a href="/admin/profile" class="${activePage === 'profile' ? 'active' : ''}">${t.profile}</a>
       <a href="/admin/settings" class="${activePage === 'settings' ? 'active' : ''}">${t.settings}</a>
+      <div class="sidebar-section">Outbound Services</div>
+      <a href="/admin/mail-test" class="${activePage === 'mail-test' ? 'active' : ''}"><span class="nav-icon">📧</span> ${t.mailTest}</a>
+      <a href="/admin/services" class="${activePage === 'services' ? 'active' : ''}"><span class="nav-icon">🌐</span> ${t.services}</a>
     </nav>
     <div class="sidebar-footer">
       <a href="/">← ${t.back}</a>
@@ -384,6 +388,230 @@ class AdminController {
         ]);
         res.writeHead(303, { Location: '/admin/settings?saved=true' });
         res.end();
+    }
+
+    // ── Outbound Service 1: Mailtrap Mail Test & Configuration ──────────────
+    mailTest(req, res) {
+        const preferences = adminPreferences(sitePreferences(req));
+        const { t } = preferences;
+        const status = mailService.getConfigStatus();
+        const logs = mailService.getRecentLogs(15);
+        const params = new URL(req.url, 'http://localhost').searchParams;
+        const sent = params.get('sent');
+        const configSaved = params.get('config') === 'saved';
+        const info = params.get('info');
+        const err = params.get('error');
+
+        let alert = '';
+        if (err) {
+            alert = `<div class="alert alert-danger" role="alert">⚠️ ${escapeHtml(err)}</div>`;
+        } else if (sent === 'true') {
+            alert = `<div class="alert alert-success" role="status">✅ Test email delivered via <strong>${escapeHtml(status.mode)}</strong>${info ? ` (${escapeHtml(info)})` : ''}.</div>`;
+        } else if (sent === 'simulated') {
+            alert = `<div class="alert alert-warning" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;" role="status">ℹ️ Mailtrap credentials are not configured yet — simulated delivery logged. ${info ? escapeHtml(info) : ''}</div>`;
+        } else if (configSaved) {
+            alert = `<div class="alert alert-success" role="status">✅ Mailtrap configuration saved to local runtime config.</div>`;
+        }
+
+        const logRows = logs.map(entry => {
+            const badgeClass = entry.status === 'sent' ? 'badge-active' : entry.status === 'failed' ? 'badge-inactive' : 'badge-student';
+            return `<tr>
+                <td>${escapeHtml(entry.timestamp)}</td>
+                <td><span class="badge badge-alumni">${escapeHtml(entry.category)}</span></td>
+                <td>${escapeHtml(entry.to)}</td>
+                <td>${escapeHtml(entry.subject)}</td>
+                <td>${escapeHtml(entry.transport)}</td>
+                <td><span class="badge ${badgeClass}">${escapeHtml(entry.status)}</span></td>
+                <td>${escapeHtml(entry.detail || '—')}</td>
+            </tr>`;
+        }).join('') || '<tr><td colspan="7" style="text-align:center;color:#888;">No emails recorded yet.</td></tr>';
+
+        const html = NAV_HTML('mail-test', preferences) +
+            topbar(t.mailTest, req.session, `<span class="badge ${status.configured ? 'badge-active' : 'badge-inactive'}">${status.configured ? 'Mailtrap Connected (' + escapeHtml(status.mode) + ')' : 'Mailtrap Not Configured'}</span>`) + `
+            ${alert}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
+                <form class="form-card" method="POST" action="/admin/mail-test" style="margin-bottom:0;">
+                    <h2>📧 Send Test Email</h2>
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="test-to">Recipient Email *</label>
+                        <input id="test-to" type="email" name="to" required placeholder="recipient@example.com">
+                    </div>
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="test-template">Email Template</label>
+                        <select id="test-template" name="template">
+                            <option value="custom">Custom Test Message</option>
+                            <option value="registration">Registration Welcome Preview</option>
+                            <option value="reset_password">Password Reset Link Preview</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="test-subject">Subject</label>
+                        <input id="test-subject" name="subject" value="Mailtrap Test Email — Alumni Tracking System">
+                    </div>
+                    <div class="form-group" style="margin-bottom:18px;">
+                        <label for="test-message">Message Body (for Custom template)</label>
+                        <textarea id="test-message" name="message" rows="4" placeholder="Hello from Alumni Tracking System Admin Panel!">Hello! This is a test email from the Alumni Tracking System Mailtrap integration.</textarea>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Send Test Email →</button>
+                </form>
+
+                <form class="form-card" method="POST" action="/admin/mail-test/config" style="margin-bottom:0;">
+                    <h2>⚙️ Mailtrap.io Configuration</h2>
+                    <p style="font-size:12px;color:#666;margin-bottom:14px;">
+                        1. Register at <a href="https://mailtrap.io" target="_blank" rel="noopener">mailtrap.io</a> and open <strong>Email Testing → Inboxes → SMTP Settings</strong> (or <strong>API Tokens</strong>).<br>
+                        2. Enter credentials here or set <code>MAILTRAP_*</code> in <code>.env</code>.
+                    </p>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="mt-mode">Transport Mode</label>
+                            <select id="mt-mode" name="mode">
+                                <option value="sandbox_smtp" ${status.mode === 'sandbox_smtp' ? 'selected' : ''}>Sandbox SMTP (sandbox.smtp.mailtrap.io)</option>
+                                <option value="sandbox_api" ${status.mode === 'sandbox_api' ? 'selected' : ''}>Sandbox HTTP API</option>
+                                <option value="live_api" ${status.mode === 'live_api' ? 'selected' : ''}>Live Sending HTTP API</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="mt-base-url">App Base URL</label>
+                            <input id="mt-base-url" name="baseUrl" value="${escapeHtml(status.baseUrl)}" placeholder="http://localhost:8080">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="mt-from-name">From Name</label>
+                            <input id="mt-from-name" name="fromName" value="${escapeHtml(status.fromName)}">
+                        </div>
+                        <div class="form-group">
+                            <label for="mt-from-email">From Email</label>
+                            <input id="mt-from-email" type="email" name="fromEmail" value="${escapeHtml(status.fromEmail)}">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="mt-host">SMTP Host</label>
+                            <input id="mt-host" name="host" value="${escapeHtml(status.host)}">
+                        </div>
+                        <div class="form-group">
+                            <label for="mt-port">SMTP Port</label>
+                            <input id="mt-port" type="number" name="port" value="${escapeHtml(status.port)}">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="mt-user">SMTP Username ${status.userMasked ? `<small style="color:#888;">(${escapeHtml(status.userMasked)})</small>` : ''}</label>
+                            <input id="mt-user" name="user" placeholder="Leave blank to keep current">
+                        </div>
+                        <div class="form-group">
+                            <label for="mt-pass">SMTP Password ${status.hasPass ? '<small style="color:#888;">(configured)</small>' : ''}</label>
+                            <input id="mt-pass" type="password" name="pass" placeholder="Leave blank to keep current">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="mt-token">API Token ${status.apiTokenMasked ? `<small style="color:#888;">(${escapeHtml(status.apiTokenMasked)})</small>` : ''}</label>
+                            <input id="mt-token" type="password" name="apiToken" placeholder="Optional for HTTP API modes">
+                        </div>
+                        <div class="form-group">
+                            <label for="mt-inbox">Sandbox Inbox ID</label>
+                            <input id="mt-inbox" name="inboxId" value="${escapeHtml(status.inboxId)}" placeholder="Required for Sandbox API">
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Save Mailtrap Config</button>
+                </form>
+            </div>
+
+            <div class="admin-table-wrap">
+                <div class="table-header"><h2>Recent Outbound Mail Activity (${logs.length})</h2></div>
+                <table>
+                    <thead><tr><th>Time</th><th>Category</th><th>To</th><th>Subject</th><th>Transport</th><th>Status</th><th>Details</th></tr></thead>
+                    <tbody>${logRows}</tbody>
+                </table>
+            </div>
+            </div>` + NAV_CLOSE;
+        sendPage(req, res, html);
+    }
+
+    async sendMailTest(req, res) {
+        const body = await parseBody(req);
+        const result = await mailService.sendTestEmail({
+            to: body.to,
+            subject: body.subject,
+            message: body.message,
+            template: body.template
+        });
+        if (!result.success) {
+            return redirect(res, '/admin/mail-test', { error: result.error || 'Could not send test email.' });
+        }
+        const statusFlag = result.simulated ? 'simulated' : 'true';
+        const info = result.messageId || result.message || '';
+        res.writeHead(303, { Location: `/admin/mail-test?sent=${statusFlag}&info=${encodeURIComponent(info)}` });
+        res.end();
+    }
+
+    async saveMailConfig(req, res) {
+        const body = await parseBody(req);
+        const result = mailService.saveConfig(body);
+        if (!result.success) {
+            return redirect(res, '/admin/mail-test', { error: result.error });
+        }
+        res.writeHead(303, { Location: '/admin/mail-test?config=saved' });
+        res.end();
+    }
+
+    // ── Outbound Service 2: OpenStreetMap Nominatim + Open-Meteo ──────────────
+    async servicesPage(req, res) {
+        const preferences = adminPreferences(sitePreferences(req));
+        const { t } = preferences;
+        const mailStatus = mailService.getConfigStatus();
+        const geoStatus = geoWeatherService.getStatus();
+        const city = (new URL(req.url, 'http://localhost').searchParams.get('city') || '').trim();
+        const lookup = city ? await geoWeatherService.lookupCityWeather(city) : null;
+
+        let lookupHtml = '';
+        if (lookup && lookup.ok) {
+            lookupHtml = `
+            <div class="alert alert-success" role="status">
+                <strong>${escapeHtml(lookup.weather.icon)} ${escapeHtml(lookup.location.name)}</strong><br>
+                Coordinates: <code>${lookup.location.lat}, ${lookup.location.lon}</code> ·
+                Temperature: <strong>${lookup.weather.temperatureC}°C</strong> ·
+                Conditions: <strong>${escapeHtml(lookup.weather.description)}</strong> ·
+                Wind: ${lookup.weather.windspeedKmh} km/h
+                ${lookup.cached ? ' · <em>(cached)</em>' : ''}
+            </div>`;
+        } else if (lookup && !lookup.ok) {
+            lookupHtml = `<div class="alert alert-danger" role="alert">⚠️ ${escapeHtml(lookup.error)}</div>`;
+        }
+
+        const html = NAV_HTML('services', preferences) +
+            topbar(t.services, req.session) + `
+            <div class="stat-grid" style="grid-template-columns:1fr 1fr;">
+                <div class="stat-card">
+                    <div class="stat-label">Outbound Service 1 — Mailing</div>
+                    <div class="stat-value" style="font-size:24px;">Mailtrap.io</div>
+                    <div class="stat-sub">Mode: ${escapeHtml(mailStatus.mode)} · ${mailStatus.configured ? 'Configured' : 'Awaiting credentials'} · <a href="/admin/mail-test">Open Mail Test →</a></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Outbound Service 2 — Geocoding &amp; Weather</div>
+                    <div class="stat-value" style="font-size:24px;">OpenStreetMap + Open-Meteo</div>
+                    <div class="stat-sub">Zero-key REST APIs · Geo cache: ${geoStatus.geoCacheEntries} · Weather cache: ${geoStatus.weatherCacheEntries}</div>
+                </div>
+            </div>
+
+            <form class="form-card" method="GET" action="/admin/services">
+                <h2>🌍 Test City Geocoding &amp; Live Weather Lookup</h2>
+                <p style="font-size:13px;color:#666;margin-bottom:16px;">Resolves any alumni city or event venue via OpenStreetMap Nominatim and fetches current weather via Open-Meteo.</p>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="service-city">City / Event Location</label>
+                        <input id="service-city" name="city" value="${escapeHtml(city)}" placeholder="e.g. Istanbul, Ankara, London" required>
+                    </div>
+                    <div class="form-group" style="justify-content:flex-end;">
+                        <button class="btn btn-primary" type="submit" style="align-self:flex-start;">Lookup Location &amp; Weather →</button>
+                    </div>
+                </div>
+                ${lookupHtml}
+            </form>
+            </div>` + NAV_CLOSE;
+        sendPage(req, res, html);
     }
 
     // ── Dashboard ─────────────────────────────────────────────────────────────

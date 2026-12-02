@@ -40,6 +40,10 @@ function card(event, canRsvp, guest) {
     return `<section class="alumni-card event-card">
         <h3>${escapeHtml(event.title)}</h3>${summary(event)}
         ${event.description ? `<p class="event-description">${escapeHtml(event.description)}</p>` : ''}
+        <p class="event-weather" style="font-size:13px;color:#555;">
+            <button type="button" class="alumni-action check-weather-btn" data-city="${escapeHtml(event.location)}" style="font-size:12px;padding:4px 10px;">Check Venue Weather</button>
+            <span class="weather-output"></span>
+        </p>
         ${status ? `<p><strong>${status}</strong></p>` : ''}
         ${controls}
     </section>`;
@@ -56,7 +60,27 @@ function memberEvents(events, session, result, history) {
         <p>Meet other alumni, attend career events, and reserve a spot.</p>
         ${session.isLoggedIn ? '<p><a href="/events/history">My Event History</a></p>' : ''}
         ${session.pendingAlumni ? '<p>You can reserve a spot after your alumni account is approved.</p>' : ''}
-        <div class="event-list">${upcoming.map(event => card(event, session.isLoggedIn && !session.pendingAlumni, !session.isLoggedIn)).join('') || '<p>No upcoming events.</p>'}</div>`;
+        <div class="event-list">${upcoming.map(event => card(event, session.isLoggedIn && !session.pendingAlumni, !session.isLoggedIn)).join('') || '<p>No upcoming events.</p>'}</div>
+        <script>
+        document.addEventListener('click', async function (e) {
+            const btn = e.target.closest('.check-weather-btn');
+            if (!btn) return;
+            const output = btn.parentElement.querySelector('.weather-output');
+            btn.disabled = true;
+            output.textContent = ' Loading...';
+            try {
+                const res = await fetch('/api/services/location-weather?city=' + encodeURIComponent(btn.dataset.city));
+                const data = await res.json();
+                output.textContent = data.ok
+                    ? ' ' + data.weather.icon + ' ' + data.weather.temperatureC + '°C, ' + data.weather.description + ' (' + data.location.lat + ', ' + data.location.lon + ')'
+                    : ' ' + (data.error || 'Unavailable');
+            } catch (_) {
+                output.textContent = ' Weather service unavailable';
+            } finally {
+                btn.disabled = false;
+            }
+        });
+        </script>`;
 }
 
 function adminEvents(events, result) {

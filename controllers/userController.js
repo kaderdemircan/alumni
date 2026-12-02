@@ -20,6 +20,8 @@ const renderNavigation = require('../views/renderNavigation');
 const { loadProfile, parseProfile } = require('../models/alumniProfile');
 const { renderProfile, renderProfileForm } = require('../views/alumniProfile');
 const UserModel = require('../models/userModel');
+const PasswordResetModel = require('../models/passwordResetModel');
+const mailService = require('../services/mailService');
 const session = require('../middleware/session');
 const { requireRole } = require('../middleware/auth');
 const { workspace } = require('../config/roles');
@@ -31,6 +33,8 @@ const USERS_VIEW_PATH = path.join(__dirname, '..', 'views', 'users.html');
 const USER_DETAIL_VIEW_PATH = path.join(__dirname, '..', 'views', 'user-detail.html');
 const USER_EDIT_VIEW_PATH = path.join(__dirname, '..', 'views', 'user-edit.html');
 const REGISTER_VIEW_PATH = path.join(__dirname, '..', 'views', 'register.html');
+const FORGOT_PASSWORD_VIEW_PATH = path.join(__dirname, '..', 'views', 'forgot-password.html');
+const RESET_PASSWORD_VIEW_PATH = path.join(__dirname, '..', 'views', 'reset-password.html');
 
 /**
  * Helper to parse URL-encoded or JSON body from web forms
@@ -218,9 +222,21 @@ class UserController {
                 return res.end(renderNavigation(html, req));
             }
 
+            let mailResult = null;
+            try {
+                mailResult = await mailService.sendRegistrationEmail(result.user);
+            } catch (mailError) {
+                console.warn('[UserController] Registration mail warning:', mailError.message);
+            }
+
             if (isJson) {
                 res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
-                return res.end(JSON.stringify({ success: true, message: 'Registration successful', user: result.user }));
+                return res.end(JSON.stringify({
+                    success: true,
+                    message: 'Registration successful',
+                    user: result.user,
+                    emailNotification: mailResult ? { delivered: mailResult.delivered, simulated: Boolean(mailResult.simulated) } : null
+                }));
             }
 
             // Redirect to sign-in after creating the account.
@@ -490,11 +506,123 @@ class UserController {
                 return res.end();
             }
             const template = await readTemplate(path.join(__dirname, '..', 'views', 'login.html'));
-            const registered = new URL(req.url, 'http://localhost').searchParams.get('registered') === 'true';
+            const params = new URL(req.url, 'http://localhost').searchParams;
+            const registered = params.get('registered') === 'true';
+            const reset = params.get('reset') === 'true';
             const alert = message ? `<div class="alert-box alert-danger" role="alert">${escapeHtml(message)}</div>` :
-                registered ? '<p role="status">Account created. Sign in to continue.</p>' : '';
+                reset ? '<div class="alert-box alert-success" role="status">Your password has been updated. Sign in with your new password.</div>' :
+                registered ? '<div class="alert-box alert-success" role="status">Account created. Sign in to continue.</div>' : '';
             res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
             res.end(renderNavigation(template.replace('<!-- ALERT_MESSAGE -->', () => alert), req));
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
+    async renderForgotPassword(req, res, status = 200, alertHtml = '') {
+        try {
+            const template = await readTemplate(FORGOT_PASSWORD_VIEW_PATH);
+            res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(renderNavigation(template.replace('<!-- ALERT_MESSAGE -->', () => alertHtml), req));
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
+    async handleForgotPassword(req, res) {
+        try {
+            const body = await parseRequestBody(req);
+            const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                return this.renderForgotPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">Please enter a valid email address.</div>');
+            }
+
+            const user = await UserModel.findByEmail(email);
+            if (user && user.status !== 'inactive') {
+                const token = await PasswordResetModel.createToken(user.id, 30);
+                const resetUrl = `${mailService.getConfig().baseUrl}/reset-password?token=${encodeURIComponent(token.rawToken)}`;
+                await mailService.sendPasswordResetEmail(user, resetUrl, token.expiresMinutes);
+            }
+
+            return this.renderForgotPassword(
+                req,
+                res,
+                200,
+                '<div class="alert-box alert-success" role="status">If an active account exists for that email address, a password reset link has been sent.</div>'
+            );
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
+    async renderResetPassword(req, res, status = 200, alertHtml = '', tokenOverride = null) {
+        try {
+            const template = await readTemplate(RESET_PASSWORD_VIEW_PATH);
+            const token = tokenOverride !== null
+                ? tokenOverride
+                : (new URL(req.url, 'http://localhost').searchParams.get('token') || '').trim();
+            const check = await PasswordResetModel.verifyToken(token);
+
+            let formHtml = '';
+            let finalAlert = alertHtml;
+            if (check.valid) {
+                formHtml = `<form method="POST" action="/reset-password">
+                    <input type="hidden" name="token" value="${escapeHtml(token)}">
+                    <div class="form-group">
+                        <label class="form-label" for="password">New Password</label>
+                        <input type="password" id="password" name="password" class="form-input" placeholder="Minimum 6 characters" minlength="6" maxlength="256" required autocomplete="new-password">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="confirmPassword">Confirm New Password</label>
+                        <input type="password" id="confirmPassword" name="confirmPassword" class="form-input" placeholder="Repeat your new password" minlength="6" maxlength="256" required autocomplete="new-password">
+                    </div>
+                    <button type="submit" class="ease-btn-primary" style="width:100%;margin-top:var(--spacing-14);">Update Password →</button>
+                </form>`;
+            } else {
+                status = status === 200 ? 400 : status;
+                if (!finalAlert) {
+                    finalAlert = '<div class="alert-box alert-danger" role="alert">This password reset link is invalid or has expired. Please request a new one.</div>';
+                }
+            }
+
+            const html = template
+                .replace('<!-- ALERT_MESSAGE -->', () => finalAlert)
+                .replace('<!-- RESET_FORM -->', () => formHtml);
+            res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(renderNavigation(html, req));
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
+    async handleResetPassword(req, res) {
+        try {
+            const body = await parseRequestBody(req);
+            const token = typeof body?.token === 'string' ? body.token.trim() : '';
+            const password = typeof body?.password === 'string' ? body.password : '';
+            const confirmPassword = typeof body?.confirmPassword === 'string' ? body.confirmPassword : '';
+
+            const check = await PasswordResetModel.verifyToken(token);
+            if (!check.valid) {
+                return this.renderResetPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">This password reset link is invalid or has expired.</div>', token);
+            }
+            if (!password || password.length < 6 || password.length > 256) {
+                return this.renderResetPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">Password must be between 6 and 256 characters long.</div>', token);
+            }
+            if (password !== confirmPassword) {
+                return this.renderResetPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">Passwords do not match.</div>', token);
+            }
+
+            const updated = await UserModel.updateAccount(check.record.userId, {
+                password_hash: UserModel.hashPassword(password)
+            });
+            if (!updated) {
+                return this.renderResetPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">Account could not be updated.</div>', token);
+            }
+
+            await PasswordResetModel.markUsed(check.record.id);
+            res.writeHead(303, { Location: '/login?reset=true', 'Cache-Control': 'no-store' });
+            res.end();
         } catch (error) {
             errorHandler(req, res, error);
         }
