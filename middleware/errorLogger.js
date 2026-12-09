@@ -37,7 +37,7 @@ function logError(req, error, statusCode) {
 
         const timestamp = new Date().toISOString();
         const method = req.method || 'UNKNOWN';
-        const url = req.url || '/';
+        const url = (req.url || '/').replace(/^\/reset-password\?.*$/, '/reset-password');
         const userAgent = req.headers['user-agent'] || '-';
         const ip = req.headers['x-forwarded-for'] ||
                    req.socket?.remoteAddress ||

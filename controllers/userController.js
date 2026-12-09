@@ -17,7 +17,11 @@
 const fs = require('fs');
 const path = require('path');
 const renderNavigation = require('../views/renderNavigation');
+const { loadProfile, parseProfile } = require('../models/alumniProfile');
+const { renderProfile, renderProfileForm } = require('../views/alumniProfile');
 const UserModel = require('../models/userModel');
+const PasswordResetModel = require('../models/passwordResetModel');
+const mailService = require('../services/mailService');
 const session = require('../middleware/session');
 const { requireRole } = require('../middleware/auth');
 const { workspace } = require('../config/roles');
@@ -29,6 +33,8 @@ const USERS_VIEW_PATH = path.join(__dirname, '..', 'views', 'users.html');
 const USER_DETAIL_VIEW_PATH = path.join(__dirname, '..', 'views', 'user-detail.html');
 const USER_EDIT_VIEW_PATH = path.join(__dirname, '..', 'views', 'user-edit.html');
 const REGISTER_VIEW_PATH = path.join(__dirname, '..', 'views', 'register.html');
+const FORGOT_PASSWORD_VIEW_PATH = path.join(__dirname, '..', 'views', 'forgot-password.html');
+const RESET_PASSWORD_VIEW_PATH = path.join(__dirname, '..', 'views', 'reset-password.html');
 
 /**
  * Helper to parse URL-encoded or JSON body from web forms
@@ -216,9 +222,21 @@ class UserController {
                 return res.end(renderNavigation(html, req));
             }
 
+            let mailResult = null;
+            try {
+                mailResult = await mailService.sendRegistrationEmail(result.user);
+            } catch (mailError) {
+                console.warn('[UserController] Registration mail warning:', mailError.message);
+            }
+
             if (isJson) {
                 res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
-                return res.end(JSON.stringify({ success: true, message: 'Registration successful', user: result.user }));
+                return res.end(JSON.stringify({
+                    success: true,
+                    message: 'Registration successful',
+                    user: result.user,
+                    emailNotification: mailResult ? { delivered: mailResult.delivered, simulated: Boolean(mailResult.simulated) } : null
+                }));
             }
 
             // Redirect to sign-in after creating the account.
@@ -237,7 +255,7 @@ class UserController {
     async getAll(req, res) {
         try {
             const template = await readTemplate(USERS_VIEW_PATH);
-            const users = await UserModel.getAll();
+            const users = await UserModel.getAll({ includePending: req.session.role === 'admin' });
             const tableRows = renderUserTableRows(users);
 
             // Check for success/deleted banner flags
@@ -274,7 +292,7 @@ class UserController {
             if (!result.success) {
                 // Validation error: re-render view template with error alert
                 const template = await readTemplate(USERS_VIEW_PATH);
-                const users = await UserModel.getAll();
+                const users = await UserModel.getAll({ includePending: req.session.role === 'admin' });
                 const tableRows = renderUserTableRows(users);
                 const alertHtml = `<div class="alert alert-danger">⚠️ Kayıt Başarısız: ${result.error}</div>`;
 
@@ -304,7 +322,7 @@ class UserController {
             return renderHtmlPage(res, 400, 'Invalid ID', `<h2>Geçersiz ID</h2><p>Lütfen geçerli bir sayı girin.</p><a href="/users" class="btn">⬅️ Back to Directory</a>`);
         }
 
-        const user = await UserModel.getById(numericId);
+        const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin', includeAlumniProfile: true, includeCareer: true });
         if (!user) {
             return renderHtmlPage(res, 404, 'Not Found', `<h2>Kullanıcı Bulunamadı</h2><p>ID #${numericId} numaralı mezun bulunamadı.</p><a href="/users" class="btn">⬅️ Back to Directory</a>`);
         }
@@ -318,6 +336,8 @@ class UserController {
             template = template.replace(/<!-- USER_SURNAME -->/g, () => escapeHtml(user.surname));
             template = template.replace(/<!-- USER_AGE -->/g, () => escapeHtml(user.age));
             template = template.replace(/<!-- USER_BIRTHDAY -->/g, () => escapeHtml(user.birthday));
+            const alumniProfile = user.role === 'alumni' ? renderProfile(await loadProfile(user), user.id === req.session.userId) : '';
+            template = template.replace('<!-- ALUMNI_PROFILE -->', () => alumniProfile);
 
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(renderNavigation(template, req));
@@ -349,7 +369,7 @@ class UserController {
             return renderHtmlPage(res, 400, 'Invalid ID', '<h2>Geçersiz ID</h2><p>Lütfen geçerli bir sayı girin.</p><a href="/users" class="btn">⬅️ Back</a>');
         }
 
-        const user = await UserModel.getById(numericId);
+        const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin' });
         if (!user) {
             return renderHtmlPage(res, 404, 'Not Found', `<h2>Kullanıcı Bulunamadı</h2><p>ID #${numericId} numaralı mezun bulunamadı.</p><a href="/users" class="btn">⬅️ Back</a>`);
         }
@@ -392,7 +412,7 @@ class UserController {
                 }
 
                 // Validation error: re-render edit form with error
-                const user = await UserModel.getById(numericId);
+                const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin' });
                 if (user) {
                     try {
                         let template = await readTemplate(USER_EDIT_VIEW_PATH);
@@ -482,15 +502,127 @@ class UserController {
     async renderLogin(req, res, status = 200, message = '') {
         try {
             if (status === 200 && req.session.isLoggedIn) {
-                res.writeHead(303, { Location: workspace(req.session.role).path });
+                res.writeHead(303, { Location: req.session.pendingAlumni ? '/profile' : workspace(req.session.role).path });
                 return res.end();
             }
             const template = await readTemplate(path.join(__dirname, '..', 'views', 'login.html'));
-            const registered = new URL(req.url, 'http://localhost').searchParams.get('registered') === 'true';
+            const params = new URL(req.url, 'http://localhost').searchParams;
+            const registered = params.get('registered') === 'true';
+            const reset = params.get('reset') === 'true';
             const alert = message ? `<div class="alert-box alert-danger" role="alert">${escapeHtml(message)}</div>` :
-                registered ? '<p role="status">Account created. Sign in to continue.</p>' : '';
+                reset ? '<div class="alert-box alert-success" role="status">Your password has been updated. Sign in with your new password.</div>' :
+                registered ? '<div class="alert-box alert-success" role="status">Account created. Sign in to continue.</div>' : '';
             res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
             res.end(renderNavigation(template.replace('<!-- ALERT_MESSAGE -->', () => alert), req));
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
+    async renderForgotPassword(req, res, status = 200, alertHtml = '') {
+        try {
+            const template = await readTemplate(FORGOT_PASSWORD_VIEW_PATH);
+            res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(renderNavigation(template.replace('<!-- ALERT_MESSAGE -->', () => alertHtml), req));
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
+    async handleForgotPassword(req, res) {
+        try {
+            const body = await parseRequestBody(req);
+            const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                return this.renderForgotPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">Please enter a valid email address.</div>');
+            }
+
+            const user = await UserModel.findByEmail(email);
+            if (user && user.status !== 'inactive') {
+                const token = await PasswordResetModel.createToken(user.id, 30);
+                const resetUrl = `${mailService.getConfig().baseUrl}/reset-password?token=${encodeURIComponent(token.rawToken)}`;
+                await mailService.sendPasswordResetEmail(user, resetUrl, token.expiresMinutes);
+            }
+
+            return this.renderForgotPassword(
+                req,
+                res,
+                200,
+                '<div class="alert-box alert-success" role="status">If an active account exists for that email address, a password reset link has been sent.</div>'
+            );
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
+    async renderResetPassword(req, res, status = 200, alertHtml = '', tokenOverride = null) {
+        try {
+            const template = await readTemplate(RESET_PASSWORD_VIEW_PATH);
+            const token = tokenOverride !== null
+                ? tokenOverride
+                : (new URL(req.url, 'http://localhost').searchParams.get('token') || '').trim();
+            const check = await PasswordResetModel.verifyToken(token);
+
+            let formHtml = '';
+            let finalAlert = alertHtml;
+            if (check.valid) {
+                formHtml = `<form method="POST" action="/reset-password">
+                    <input type="hidden" name="token" value="${escapeHtml(token)}">
+                    <div class="form-group">
+                        <label class="form-label" for="password">New Password</label>
+                        <input type="password" id="password" name="password" class="form-input" placeholder="Minimum 6 characters" minlength="6" maxlength="256" required autocomplete="new-password">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="confirmPassword">Confirm New Password</label>
+                        <input type="password" id="confirmPassword" name="confirmPassword" class="form-input" placeholder="Repeat your new password" minlength="6" maxlength="256" required autocomplete="new-password">
+                    </div>
+                    <button type="submit" class="ease-btn-primary" style="width:100%;margin-top:var(--spacing-14);">Update Password →</button>
+                </form>`;
+            } else {
+                status = status === 200 ? 400 : status;
+                if (!finalAlert) {
+                    finalAlert = '<div class="alert-box alert-danger" role="alert">This password reset link is invalid or has expired. Please request a new one.</div>';
+                }
+            }
+
+            const html = template
+                .replace('<!-- ALERT_MESSAGE -->', () => finalAlert)
+                .replace('<!-- RESET_FORM -->', () => formHtml);
+            res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(renderNavigation(html, req));
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
+    async handleResetPassword(req, res) {
+        try {
+            const body = await parseRequestBody(req);
+            const token = typeof body?.token === 'string' ? body.token.trim() : '';
+            const password = typeof body?.password === 'string' ? body.password : '';
+            const confirmPassword = typeof body?.confirmPassword === 'string' ? body.confirmPassword : '';
+
+            const check = await PasswordResetModel.verifyToken(token);
+            if (!check.valid) {
+                return this.renderResetPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">This password reset link is invalid or has expired.</div>', token);
+            }
+            if (!password || password.length < 6 || password.length > 256) {
+                return this.renderResetPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">Password must be between 6 and 256 characters long.</div>', token);
+            }
+            if (password !== confirmPassword) {
+                return this.renderResetPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">Passwords do not match.</div>', token);
+            }
+
+            const updated = await UserModel.updateAccount(check.record.userId, {
+                password_hash: UserModel.hashPassword(password)
+            });
+            if (!updated) {
+                return this.renderResetPassword(req, res, 400, '<div class="alert-box alert-danger" role="alert">Account could not be updated.</div>', token);
+            }
+
+            await PasswordResetModel.markUsed(check.record.id);
+            res.writeHead(303, { Location: '/login?reset=true', 'Cache-Control': 'no-store' });
+            res.end();
         } catch (error) {
             errorHandler(req, res, error);
         }
@@ -508,7 +640,7 @@ class UserController {
                 return this.renderLogin(req, res, 401, 'The email address or password is incorrect, or this account is inactive.');
             }
             session.start(req, res, user);
-            res.writeHead(303, { Location: workspace(user.role).path });
+            res.writeHead(303, { Location: user.role === 'alumni' && user.alumni_verification === 'pending' ? '/profile' : workspace(user.role).path });
             res.end();
         } catch (error) {
             errorHandler(req, res, error);
@@ -521,18 +653,60 @@ class UserController {
         res.end();
     }
 
+    async editAlumniProfile(req, res) {
+        try {
+            const user = await UserModel.getById(req.session.userId, { includeAlumniProfile: true, includeCareer: true });
+            if (!user || user.role !== 'alumni') return this.handleLogout(req, res);
+            let info;
+            let error = '';
+            if (req.method === 'POST') {
+                let changes;
+                try {
+                    info = await parseRequestBody(req);
+                    changes = parseProfile(info);
+                } catch (invalid) {
+                    error = invalid.message;
+                }
+                if (changes) {
+                    if (!(await UserModel.updateAccount(user.id, changes))) return this.handleLogout(req, res);
+                    res.writeHead(303, { Location: '/profile?saved=true' });
+                    return res.end();
+                }
+            }
+            info = info || await loadProfile(user);
+            const template = await readTemplate(path.join(__dirname, '..', 'views', 'workspace.html'));
+            const replacements = {
+                TITLE: 'Edit Alumni Profile', ROLE: 'Alumni', NAME: req.session.name,
+                CONTENT: renderProfileForm(info, error)
+            };
+            const html = template.replace(/<!-- (TITLE|ROLE|NAME|CONTENT) -->/g, (_, key) =>
+                key === 'CONTENT' ? replacements[key] : escapeHtml(replacements[key]));
+            res.writeHead(error ? 400 : 200, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(renderNavigation(html, req));
+        } catch (error) {
+            errorHandler(req, res, error);
+        }
+    }
+
     async workspace(req, res, role) {
         if (role) {
             if (!requireRole(req, res, role, 'admin')) return;
         }
         try {
-            const user = await UserModel.getById(req.session.userId);
+            const user = await UserModel.getById(req.session.userId, { includeAlumniProfile: !role, includeCareer: !role });
             if (!user) return this.handleLogout(req, res);
             const page = workspace(role || req.session.role);
             const template = await readTemplate(path.join(__dirname, '..', 'views', 'workspace.html'));
-            const content = role
+            let content = role
                 ? `<p>${page.summary}</p><ul>${page.links.map(([url, label]) => `<li><a href="${url}">${label}</a></li>`).join('')}</ul>`
-                : `<dl><dt>Email</dt><dd>${escapeHtml(user.email)}</dd><dt>City</dt><dd>${escapeHtml(user.city || '?')}</dd><dt>Birthday</dt><dd>${escapeHtml(user.birthday || '?')}</dd></dl><a href="${page.path}">Open ${page.title}</a>`;
+                : `<dl><dt>Email</dt><dd>${escapeHtml(user.email)}</dd><dt>City</dt><dd>${escapeHtml(user.city || '?')}</dd><dt>Birthday</dt><dd>${escapeHtml(user.birthday || '?')}</dd></dl>${req.session.pendingAlumni ? '<p>Your alumni registration is awaiting review.</p>' : `${user.role === 'alumni' && user.alumni_verification === 'approved' ? '<p>Alumni status verified.</p>' : ''}<a href="${page.path}">Open ${page.title}</a>`}`;
+            if (!role && user.role === 'alumni') {
+                const saved = new URL(req.url, 'http://localhost').searchParams.get('saved') === 'true';
+                if (saved) content += '<p role="status">Alumni profile saved.</p>';
+                if (!req.session.pendingAlumni) content += '<p><a href="/career">Career Tracking</a> · <a href="/mentorship">Networking &amp; Mentorship</a></p>';
+                content += renderProfile(await loadProfile(user), true);
+            }
+            if (!role) content += '<p><a href="/events/history">My Event History</a></p>';
             const replacements = { TITLE: role ? page.title : 'My Profile', ROLE: page.label, NAME: req.session.name };
             const html = template.replace(/<!-- (TITLE|ROLE|NAME|CONTENT) -->/g, (_, key) =>
                 key === 'CONTENT' ? content : escapeHtml(replacements[key]));

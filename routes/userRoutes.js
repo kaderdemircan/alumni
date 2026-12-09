@@ -16,6 +16,8 @@
  */
 
 const { workspace } = require('../config/roles');
+const handleEvents = require('../controllers/eventController');
+const handleCareerNetwork = require('../controllers/careerNetworkController');
 const UserController = require('../controllers/userController');
 
 /**
@@ -27,9 +29,18 @@ const UserController = require('../controllers/userController');
 function handleUserRoutes(req, res) {
     const url = req.url.split('?')[0]; // Strip query string for matching
     const method = req.method;
+    const rsvp = url.match(/^\/events\/(\d+)\/rsvp$/);
+    if ((method === 'GET' && ['/events', '/events/history'].includes(url)) || (method === 'POST' && rsvp)) {
+        handleEvents(req, res, method === 'POST' ? rsvp : null);
+        return true;
+    }
+    if (['/career', '/mentorship'].includes(url) && (method === 'GET' || method === 'POST')) {
+        handleCareerNetwork(req, res, url);
+        return true;
+    }
     if (url === '/api/auth/session' && method === 'GET') {
         const { isLoggedIn, role } = req.session;
-        const page = workspace(role);
+        const page = req.session.pendingAlumni ? { path: '/profile', title: 'My Profile' } : workspace(role);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(isLoggedIn ? { isLoggedIn, role, path: page.path, title: page.title } : { isLoggedIn }));
         return true;
@@ -55,6 +66,31 @@ function handleUserRoutes(req, res) {
     // POST /logout - Clear session and redirect home
     if (url === '/logout' && method === 'POST') {
         UserController.handleLogout(req, res);
+        return true;
+    }
+
+    // GET /forgot-password & POST /forgot-password
+    if (url === '/forgot-password' && method === 'GET') {
+        UserController.renderForgotPassword(req, res);
+        return true;
+    }
+    if (url === '/forgot-password' && method === 'POST') {
+        UserController.handleForgotPassword(req, res);
+        return true;
+    }
+
+    // GET /reset-password & POST /reset-password
+    if (url === '/reset-password' && method === 'GET') {
+        UserController.renderResetPassword(req, res);
+        return true;
+    }
+    if (url === '/reset-password' && method === 'POST') {
+        UserController.handleResetPassword(req, res);
+        return true;
+    }
+
+    if (url === '/profile/edit' && (method === 'GET' || method === 'POST')) {
+        UserController.editAlumniProfile(req, res);
         return true;
     }
 

@@ -35,7 +35,10 @@ alumni/
 │   ├── notFoundHandler.js      # [MIDDLEWARE] 404 Guardian — themed 404 page
 │   └── errorHandler.js         # [MIDDLEWARE] 5xx Guardian — themed server error page
 ├── models/
-│   └── userModel.js            # [MODEL] In-memory Alumni data model + validation
+│   └── userModel.js            # [MODEL] PostgreSQL persistence, local fallback, and validation
+├── services/
+│   ├── mailService.js          # Mailtrap transport and email templates
+│   └── geoWeatherService.js    # City geocoding and current weather
 ├── routes/
 │   ├── apiUserRoutes.js        # [ROUTER] /api/users endpoints
 │   └── userRoutes.js           # [ROUTER] /users endpoints (Web UI)
@@ -64,6 +67,14 @@ alumni/
 
 ## 🏛️ MVC Architecture
 
+| Layer | Responsibility |
+|-------|----------------|
+| Routing and middleware | `server.js`, `routes/`, and `middleware/` dispatch HTTP requests, enforce access, and handle errors. |
+| Controllers | `controllers/` coordinate account workflows and build HTML or JSON responses. |
+| Models | `models/` validate and persist application data through `config/db.js`, with local JSON fallback where implemented. |
+| Views | `views/` and `public/` render the web interface. |
+| Outbound services | `services/` builds email messages and calls external providers for mail, geocoding, and weather. |
+
 ```mermaid
 flowchart TD
     Client["Client / Browser / Postman"]
@@ -82,7 +93,7 @@ flowchart TD
     end
 
     subgraph ModelLayer ["📦 Model Layer"]
-        UserModel["UserModel — In-Memory Store"]
+        UserModel["UserModel — PostgreSQL / Local Fallback"]
         Validation["Validation (name, surname, age, birthday)"]
     end
 
@@ -211,14 +222,31 @@ The platform's UI architecture and design tokens follow the **Ease Health Design
 ## ▶️ Getting Started
 
 ```bash
-# Start the server
-node server.js
-
-# Access the app
-open http://localhost:8080
-open http://localhost:8080/users
-open http://localhost:8080/api/swagger
+npm ci
+npm start
 ```
+
+Copy `.example.env` to `.env` to configure PostgreSQL, mail, and the public application URL. Open `http://localhost:8080` for the app and `http://localhost:8080/api/swagger` for the API documentation.
+
+## Outbound Services
+
+### Mailtrap
+
+1. Create or sign in to a [Mailtrap account](https://mailtrap.io/). In **Email Testing → Sandboxes → My Sandbox → Integration**, select SMTP and copy the host, port, username, and password. [Mailtrap Sandbox SMTP guide](https://docs.mailtrap.io/email-sandbox/setup/sandbox-smtp-integration)
+2. Set `MAILTRAP_MODE=sandbox_smtp` and fill in `MAILTRAP_HOST`, `MAILTRAP_PORT`, `MAILTRAP_USER`, and `MAILTRAP_PASS` in `.env`, then restart the app. The environment takes precedence for `MAILTRAP_MODE` and `MAIL_FROM_EMAIL`. HTTP API tokens come exclusively from `MAILTRAP_API_TOKEN`. Set `APP_BASE_URL` to the URL recipients can use to open sign-in and reset links.
+3. Sign in as an administrator and send a message from **Mail Test** at `/admin/mail-test`. To grant the role to an existing active account, run `npm run auth:grant-admin -- <registered-email>` and sign in again.
+4. Confirm the message appears in the Mailtrap sandbox inbox. Without credentials, the app records a simulated send in the admin log. Sandbox messages appear in the sandbox inbox. For delivery to actual recipients, use `live_api` with an authorized `MAILTRAP_API_TOKEN` and `MAIL_FROM_EMAIL` on a verified sending domain. To use the Sandbox HTTP API instead of SMTP, set `MAILTRAP_MODE=sandbox_api`, `MAILTRAP_API_TOKEN`, and `MAILTRAP_INBOX_ID`.
+5. Register a test account at `/register` and request a password reset at `/forgot-password`. Check the welcome email and the reset link in the sandbox. Open the reset link within 30 minutes, set a new password, and sign in with it. The equivalent JSON endpoints are `POST /api/auth/register` (also `POST /api/register`), `POST /api/auth/forgot-password`, and `POST /api/auth/reset-password`.
+
+#### Live Sending API
+
+1. Set `MAILTRAP_MODE=live_api` and paste a new sending token into `MAILTRAP_API_TOKEN` in the local `.env`, without angle brackets. Move any previously saved API token from the admin configuration to the environment. Rotate any token that has been shared.
+2. Set `MAIL_FROM_EMAIL` to the sender shown in your Mailtrap demo integration for a demo test. For registration and password reset emails to application users, set it to an address on your verified sending domain. `MAIL_FROM_NAME` controls the displayed sender name.
+3. Restart with `npm start`. Enter an allowed recipient in `/admin/mail-test` to send a test. The registration and password reset workflows obtain recipients from the account email. Check the result in [Mailtrap Email Logs](https://mailtrap.io/sending/email_logs).
+
+### Location and weather
+
+OpenStreetMap Nominatim resolves a city to coordinates and Open-Meteo returns the current conditions for those coordinates. Try a city in `/admin/services` or call `GET /api/services/location-weather?city=Istanbul`. `GET /api/services/status` lists both outbound integrations. Set `GEO_USER_AGENT` to identify your deployment when using the public Nominatim service. [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
 
 ---
 

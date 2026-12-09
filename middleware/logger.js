@@ -56,7 +56,7 @@ function getTimestamp() {
 function loggerMiddleware(req, res) {
     const startTime = Date.now();
     const method = req.method;
-    const url = req.url;
+    const url = req.url.replace(/^\/reset-password\?.*$/, '/reset-password');
     const userAgent = req.headers['user-agent'] || '-';
 
     // Store original writeHead to capture status code

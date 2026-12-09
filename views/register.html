@@ -472,6 +472,7 @@
                 grid-template-columns: 1fr;
             }
         }
+        #graduationFields[hidden] { display: none; }
     </style>
     <link rel="stylesheet" href="/nav.css">
 </head>
@@ -601,6 +602,28 @@
                         <span class="input-hint">Your account type determines which hub opens when you sign in.</span>
                     </div>
 
+                    <div class="form-group" id="graduationFields" hidden>
+                        <label class="form-label" for="graduationDetails">Graduation Details</label>
+                        <textarea id="graduationDetails" name="graduation_details" class="form-input" maxlength="500"
+                                  placeholder="University, degree program, and graduation year"></textarea>
+                        <span class="input-hint">An administrator will review these details against university records.</span>
+                        <label class="form-label" for="graduationYear">Graduation Year</label>
+                        <input type="number" class="form-input" id="graduationYear" name="graduation_year" min="1900" placeholder="2024">
+                        <label class="form-label" for="alumniFaculty">Faculty</label>
+                        <input class="form-input" id="alumniFaculty" name="faculty" maxlength="150">
+                        <label class="form-label" for="alumniDepartment">Department</label>
+                        <input class="form-input" id="alumniDepartment" name="department" maxlength="150">
+                        <label class="form-label" for="alumniCountry">Country of Residence</label>
+                        <input class="form-input" id="alumniCountry" name="country" maxlength="100">
+                        <label class="form-label" for="employmentStatus">Employment Status</label>
+                        <select class="form-select" id="employmentStatus" name="employment_status">
+                            <option value="">Prefer not to say</option>
+                            <option value="employed">Employed</option>
+                            <option value="seeking">Looking for Work</option>
+                            <option value="unemployed">Unemployed and Not Looking</option>
+                        </select>
+                    </div>
+
                     <div class="form-group">
                         <label class="form-label" for="bio">Brief Bio or Career Headline (Optional)</label>
                         <textarea id="bio" name="bio" class="form-textarea" rows="3" placeholder="e.g. Senior Software Architect specializing in distributed systems and Node.js backend pipelines."></textarea>
@@ -708,6 +731,18 @@
     <script>
         (function() {
             const form = document.getElementById('registerForm');
+            const accountType = document.getElementById('role');
+            const graduationDetails = document.getElementById('graduationDetails');
+            const alumniFields = document.getElementById('graduationFields');
+            document.getElementById('graduationYear').max = new Date().getFullYear();
+            function updateGraduationFields() {
+                const isAlumni = accountType.value === 'alumni';
+                alumniFields.hidden = !isAlumni;
+                alumniFields.querySelectorAll('input, select, textarea').forEach(field => { field.disabled = !isAlumni; });
+                graduationDetails.required = isAlumni;
+            }
+            accountType.addEventListener('change', updateGraduationFields);
+            updateGraduationFields();
             const birthdayInput = document.getElementById('birthday');
             const ageInput = document.getElementById('age');
             const passwordInput = document.getElementById('password');
@@ -817,7 +852,9 @@
                     city: document.getElementById('city').value.trim(),
                     phone: document.getElementById('phone').value.trim(),
                     role: document.getElementById('role').value,
-                    bio: document.getElementById('bio').value.trim()
+                    bio: document.getElementById('bio').value.trim(),
+                    ...Object.fromEntries([...new FormData(form)].filter(([name]) =>
+                        ['graduation_details', 'graduation_year', 'faculty', 'department', 'country', 'employment_status'].includes(name)))
                 };
 
                 // UI Loading state
@@ -849,6 +886,7 @@
                     document.getElementById('dossierRole').textContent = 'ACCOUNT TYPE: ' + document.getElementById('role').selectedOptions[0].textContent;
                     document.getElementById('dossierEmail').textContent = u.email || payload.email;
                     document.getElementById('successSummary').textContent = 
+                        u.alumni_verification === 'pending' ? 'Your alumni registration is awaiting review. Sign in to view your status.' :
                         'Your account is ready, ' + u.name + '. Sign in to continue.';
                     
 

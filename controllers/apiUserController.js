@@ -7,6 +7,8 @@
  */
 
 const UserModel = require('../models/userModel');
+const PasswordResetModel = require('../models/passwordResetModel');
+const mailService = require('../services/mailService');
 
 /**
  * Helper to parse JSON request body
@@ -51,7 +53,7 @@ class ApiUserController {
      */
     async getAll(req, res) {
         try {
-            const users = await UserModel.getAll();
+            const users = await UserModel.getAll({ includePending: req.session.role === 'admin' });
             sendJson(res, 200, users);
         } catch (error) {
             sendJson(res, 500, { error: 'Internal server error' });
@@ -68,7 +70,7 @@ class ApiUserController {
             return sendJson(res, 400, { error: 'Invalid user ID' });
         }
 
-        const user = await UserModel.getById(numericId);
+        const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin' });
         if (!user) {
             return sendJson(res, 404, { error: 'User not found' });
         }
@@ -90,9 +92,17 @@ class ApiUserController {
                 return sendJson(res, statusCode, { error: result.error });
             }
 
+            let mailResult = null;
+            try {
+                mailResult = await mailService.sendRegistrationEmail(result.user);
+            } catch (mailError) {
+                console.warn('[ApiUserController] Registration mail warning:', mailError.message);
+            }
+
             sendJson(res, 201, {
                 message: 'User registered successfully',
-                user: result.user
+                user: result.user,
+                emailNotification: mailResult ? { delivered: mailResult.delivered, simulated: Boolean(mailResult.simulated) } : null
             });
         } catch (error) {
             sendJson(res, 400, { error: error.message || 'Invalid JSON payload' });
@@ -212,7 +222,7 @@ class ApiUserController {
         if (isNaN(numericId)) return sendJson(res, 400, { error: 'Invalid user ID' });
 
         try {
-            const user = await UserModel.getById(numericId);
+            const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin' });
             if (!user) return sendJson(res, 404, { error: 'User not found' });
 
             const applications = await UserModel.getJobApplications(numericId);
@@ -236,7 +246,7 @@ class ApiUserController {
         if (isNaN(numericId)) return sendJson(res, 400, { error: 'Invalid user ID' });
 
         try {
-            const user = await UserModel.getById(numericId);
+            const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin' });
             if (!user) return sendJson(res, 404, { error: 'User not found' });
 
             const body = await parseJsonBody(req);
@@ -268,13 +278,77 @@ class ApiUserController {
         if (isNaN(numericId)) return sendJson(res, 400, { error: 'Invalid user ID' });
 
         try {
-            const user = await UserModel.getById(numericId);
+            const user = await UserModel.getById(numericId, { includePending: req.session.role === 'admin' });
             if (!user) return sendJson(res, 404, { error: 'User not found' });
 
             const skills = await UserModel.getSkills(numericId);
             sendJson(res, 200, skills);
         } catch (error) {
             sendJson(res, 500, { error: error.message });
+        }
+    }
+
+    /**
+     * POST /api/auth/forgot-password
+     * Request a password reset link via email (Mailtrap outbound service)
+     */
+    async forgotPassword(req, res) {
+        try {
+            const body = await parseJsonBody(req);
+            const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                return sendJson(res, 400, { error: 'Please provide a valid email address' });
+            }
+
+            const user = await UserModel.findByEmail(email);
+            if (user && user.status !== 'inactive') {
+                const token = await PasswordResetModel.createToken(user.id, 30);
+                const resetUrl = `${mailService.getConfig().baseUrl}/reset-password?token=${encodeURIComponent(token.rawToken)}`;
+                await mailService.sendPasswordResetEmail(user, resetUrl, token.expiresMinutes);
+            }
+
+            sendJson(res, 200, {
+                success: true,
+                message: 'If an active account exists for that email address, a password reset link has been sent.'
+            });
+        } catch (error) {
+            sendJson(res, 400, { error: error.message || 'Invalid JSON payload' });
+        }
+    }
+
+    /**
+     * POST /api/auth/reset-password
+     * Verify reset token and update account password
+     */
+    async resetPassword(req, res) {
+        try {
+            const body = await parseJsonBody(req);
+            const token = typeof body?.token === 'string' ? body.token.trim() : '';
+            const password = typeof body?.password === 'string' ? body.password : '';
+            const confirmPassword = body?.confirmPassword !== undefined ? String(body.confirmPassword) : null;
+
+            const check = await PasswordResetModel.verifyToken(token);
+            if (!check.valid) {
+                return sendJson(res, 400, { error: 'Password reset token is invalid or expired' });
+            }
+            if (!password || password.length < 6 || password.length > 256) {
+                return sendJson(res, 400, { error: 'Password must be between 6 and 256 characters long' });
+            }
+            if (confirmPassword !== null && confirmPassword !== password) {
+                return sendJson(res, 400, { error: 'Passwords do not match' });
+            }
+
+            const updated = await UserModel.updateAccount(check.record.userId, {
+                password_hash: UserModel.hashPassword(password)
+            });
+            if (!updated) {
+                return sendJson(res, 404, { error: 'User account not found' });
+            }
+
+            await PasswordResetModel.markUsed(check.record.id);
+            sendJson(res, 200, { success: true, message: 'Password has been reset successfully' });
+        } catch (error) {
+            sendJson(res, 400, { error: error.message || 'Invalid JSON payload' });
         }
     }
 
