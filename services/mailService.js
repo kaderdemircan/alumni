@@ -137,7 +137,7 @@ class MailService {
 
         return {
             mode,
-            baseUrl: (stored.baseUrl || process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 8080}`).replace(/\/+$/, ''),
+            baseUrl: (stored.baseUrl || process.env.APP_BASE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT || 8080}`).replace(/\/+$/, ''),
             fromName: sanitizeHeader(stored.fromName || process.env.MAIL_FROM_NAME || 'Alumni Tracking System'),
             fromEmail: sanitizeHeader(process.env.MAIL_FROM_EMAIL || stored.fromEmail || 'noreply@alumni.example.com'),
             host: sanitizeHeader(stored.host || process.env.MAILTRAP_HOST || 'sandbox.smtp.mailtrap.io'),

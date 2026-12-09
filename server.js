@@ -132,6 +132,14 @@ const server = http.createServer(async (req, res) => {
 
         // ── Health check ──────────────────────────────────────────────────────
         if (req.url === '/api/health' && req.method === 'GET') {
+            if (process.env.DATABASE_URL) {
+                try {
+                    await db.pool.query('SELECT 1');
+                } catch {
+                    res.writeHead(503, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ status: 'unavailable' }));
+                }
+            }
             res.writeHead(200, { 'Content-Type': 'application/json' });
             return res.end(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }));
         }
@@ -184,9 +192,13 @@ const server = http.createServer(async (req, res) => {
     }
 });
 
-server.listen(PORT, () => {
+databaseReady.then(() => server.listen(PORT, () => {
     console.log('\x1b[32m✔\x1b[0m Server started successfully!');
     console.log(`\x1b[36m→\x1b[0m http://localhost:${PORT}`);
     console.log(`\x1b[36m→\x1b[0m http://localhost:${PORT}/users`);
     console.log(`\x1b[36m→\x1b[0m http://localhost:${PORT}/api/swagger`);
+})).catch(error => {
+    console.error('Database initialization failed:', error.message);
+    process.exitCode = 1;
+    db.pool.end();
 });

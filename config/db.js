@@ -37,11 +37,13 @@ if (fs.existsSync(envPath)) {
 }
 
 const pool = new Pool({
+    ...(process.env.DATABASE_URL ? { connectionString: process.env.DATABASE_URL } : {
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '5432', 10),
     user: process.env.DB_USER || 'postgres',
     password: process.env.DB_PASSWORD || 'postgres',
     database: process.env.DB_NAME || 'alumni_db',
+    }),
     max: 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000
@@ -55,7 +57,7 @@ pool.connect((err, client, release) => {
         console.warn(`⚠️ PostgreSQL connection warning: ${err.message}. (Using fallback or waiting for database service).`);
     } else {
         isConnected = true;
-        console.log(`✅ Connected to PostgreSQL database [${process.env.DB_NAME || 'alumni_db'}] on ${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || 5432}`);
+        console.log('✅ Connected to PostgreSQL.');
         release();
     }
 });
@@ -86,6 +88,12 @@ async function query(text, params) {
  * Initialize core database tables if they do not exist
  */
 async function initDb() {
+    if (process.env.DATABASE_URL) {
+        await require('./migrateDb')(pool);
+        isConnected = true;
+        return;
+    }
+
     try {
         // 1. Users table
         await query(`

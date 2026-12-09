@@ -1,4 +1,4 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
@@ -6,7 +6,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Bağımlılıkları yükle
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 # Tüm proje dosyalarını kopyala
 COPY . .
@@ -15,4 +15,4 @@ COPY . .
 EXPOSE 8080
 
 # Node.js sunucusunu başlat
-CMD ["npm", "start"]
+CMD ["node", "server.js"]

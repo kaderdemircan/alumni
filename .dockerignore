@@ -3,3 +3,7 @@ npm-debug.log
 .git
 .gitignore
 .postman
+.env*
+.example.env
+data
+logs
