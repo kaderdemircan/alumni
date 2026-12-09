@@ -1,0 +1,115 @@
+.profile-page {
+    --profile-bg: #f5f6ef;
+    --profile-surface: #fffffb;
+    --profile-text: #1c3027;
+    --profile-muted: #52645a;
+    --profile-line: #dce4d9;
+    margin: 0;
+    background: var(--profile-bg);
+    color: var(--profile-text);
+    font: 16px/1.5 system-ui, sans-serif;
+}
+
+[data-site-theme="dark"] .profile-page {
+    --profile-bg: #171f1b;
+    --profile-surface: #202a25;
+    --profile-text: #edf2e9;
+    --profile-muted: #b7c8bd;
+    --profile-line: #435348;
+}
+
+.profile-layout, .profile-layout * { box-sizing: border-box; }
+.profile-layout { width: min(1120px, calc(100% - 2.5rem)); margin: clamp(1.5rem, 4vw, 3.5rem) auto; }
+.profile-layout a:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+
+.profile-hero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(1rem, 3vw, 2rem);
+    padding: clamp(1.4rem, 5vw, 3.5rem);
+    border-radius: 24px;
+    background:
+        repeating-radial-gradient(circle at 100% 10%, transparent 0 36px, #fff1 37px 38px, transparent 39px 58px),
+        linear-gradient(115deg, #162f28, #294c3d);
+    color: #f8faf0;
+}
+
+.profile-avatar {
+    display: grid;
+    place-items: center;
+    width: clamp(3.75rem, 9vw, 6rem);
+    aspect-ratio: 1;
+    border: 1px solid #ebefc788;
+    border-radius: 28%;
+    background: #dce6b8;
+    color: #20372a;
+    font: 500 clamp(1.45rem, 3vw, 2.4rem)/1 Georgia, serif;
+}
+
+.profile-identity { overflow-wrap: anywhere; }
+.profile-identity h1 { margin: 0 0 .25rem; color: #dce6b8; font-size: .92rem; font-weight: 650; }
+.profile-name { margin: 0; font: 400 clamp(2rem, 5vw, 3.9rem)/1.08 Georgia, serif; }
+.profile-membership { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; margin-top: .65rem; font-size: .9rem; }
+.profile-verified { padding: .15rem .65rem; border: 1px solid #bfcf9c; border-radius: 99px; color: #eaf1cd; }
+.profile-edit {
+    display: inline-flex;
+    gap: .65rem;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: .55rem 1rem;
+    border-radius: 10px;
+    background: #f2eca9;
+    color: #172d22;
+    font-weight: 650;
+    text-decoration: none;
+}
+.profile-edit:hover { background: #fff5be; }
+.profile-edit:focus-visible { outline-color: #f2eca9; }
+.profile-notice { margin: 0; color: #f7ecd2; }
+.profile-saved { margin-top: 1rem; padding: .8rem 1rem; border: 1px solid var(--profile-line); border-radius: 12px; background: var(--profile-surface); color: var(--profile-text); }
+
+.profile-columns { display: grid; grid-template-columns: minmax(215px, 1fr) minmax(0, 3.3fr); gap: 1.25rem; margin-top: 1.25rem; }
+.profile-sidebar { position: sticky; top: 5.5rem; align-self: start; min-width: 0; }
+.profile-panel, .profile-content .alumni-card {
+    min-width: 0;
+    padding: clamp(1rem, 2.5vw, 1.6rem);
+    background: var(--profile-surface);
+    border: 1px solid var(--profile-line);
+    border-radius: 16px;
+}
+.profile-layout h2 { margin: 0 0 1rem; font: 400 clamp(1.45rem, 3vw, 1.9rem)/1.2 Georgia, serif; }
+.profile-shortcuts h2 { font-size: 1.35rem; }
+.profile-shortcuts ul { padding: 0; margin: 0; list-style: none; }
+.profile-shortcuts li + li { border-top: 1px solid var(--profile-line); }
+.profile-shortcuts a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    min-height: 44px;
+    color: var(--profile-text);
+    font-size: .92rem;
+    text-decoration: none;
+}
+.profile-shortcuts a:hover { text-decoration: underline; text-underline-offset: .22em; }
+.profile-shortcuts a span { color: var(--profile-muted); }
+.profile-details dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 1rem; margin: 0; }
+.profile-details dt, .profile-content .alumni-fields dt { color: var(--profile-muted); font-size: .83rem; font-weight: 600; }
+.profile-details dd { margin: .22rem 0 0; overflow-wrap: anywhere; }
+.profile-content .alumni-profile { margin-block: 1.5rem 0; }
+.profile-content .alumni-profile-title { margin: 0; }
+.profile-content .alumni-profile-grid { grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr)); gap: 1rem; }
+.profile-content .alumni-card :is(dd, li) { overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+    .profile-columns { grid-template-columns: 1fr; }
+    .profile-sidebar { position: static; }
+}
+
+@media (max-width: 480px) {
+    .profile-layout { width: calc(100% - 1.5rem); }
+    .profile-hero { grid-template-columns: auto minmax(0, 1fr); }
+    .profile-edit { grid-column: 1 / -1; justify-self: start; }
+}

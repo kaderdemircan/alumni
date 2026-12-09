@@ -19,6 +19,7 @@ const path = require('path');
 const renderNavigation = require('../views/renderNavigation');
 const { loadProfile, parseProfile } = require('../models/alumniProfile');
 const { renderProfile, renderProfileForm } = require('../views/alumniProfile');
+const renderMyProfile = require('../views/myProfile');
 const UserModel = require('../models/userModel');
 const PasswordResetModel = require('../models/passwordResetModel');
 const mailService = require('../services/mailService');
@@ -696,18 +697,16 @@ class UserController {
             const user = await UserModel.getById(req.session.userId, { includeAlumniProfile: !role, includeCareer: !role });
             if (!user) return this.handleLogout(req, res);
             const page = workspace(role || req.session.role);
-            const template = await readTemplate(path.join(__dirname, '..', 'views', 'workspace.html'));
-            let content = role
-                ? `<p>${page.summary}</p><ul>${page.links.map(([url, label]) => `<li><a href="${url}">${label}</a></li>`).join('')}</ul>`
-                : `<dl><dt>Email</dt><dd>${escapeHtml(user.email)}</dd><dt>City</dt><dd>${escapeHtml(user.city || '?')}</dd><dt>Birthday</dt><dd>${escapeHtml(user.birthday || '?')}</dd></dl>${req.session.pendingAlumni ? '<p>Your alumni registration is awaiting review.</p>' : `${user.role === 'alumni' && user.alumni_verification === 'approved' ? '<p>Alumni status verified.</p>' : ''}<a href="${page.path}">Open ${page.title}</a>`}`;
-            if (!role && user.role === 'alumni') {
+            if (!role) {
                 const saved = new URL(req.url, 'http://localhost').searchParams.get('saved') === 'true';
-                if (saved) content += '<p role="status">Alumni profile saved.</p>';
-                if (!req.session.pendingAlumni) content += '<p><a href="/career">Career Tracking</a> · <a href="/mentorship">Networking &amp; Mentorship</a></p>';
-                content += renderProfile(await loadProfile(user), true);
+                const info = user.role === 'alumni' ? await loadProfile(user) : null;
+                const html = renderNavigation(renderMyProfile(user, page, req.session, info, saved), req);
+                res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+                return res.end(html);
             }
-            if (!role) content += '<p><a href="/events/history">My Event History</a></p>';
-            const replacements = { TITLE: role ? page.title : 'My Profile', ROLE: page.label, NAME: req.session.name };
+            const template = await readTemplate(path.join(__dirname, '..', 'views', 'workspace.html'));
+            const content = `<p>${page.summary}</p><ul>${page.links.map(([url, label]) => `<li><a href="${url}">${label}</a></li>`).join('')}</ul>`;
+            const replacements = { TITLE: page.title, ROLE: page.label, NAME: req.session.name };
             const html = template.replace(/<!-- (TITLE|ROLE|NAME|CONTENT) -->/g, (_, key) =>
                 key === 'CONTENT' ? content : escapeHtml(replacements[key]));
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
