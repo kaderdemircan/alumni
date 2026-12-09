@@ -2,7 +2,7 @@
 
 A comprehensive Alumni Tracking System designed to manage, connect, and engage with university/school alumni. The platform provides a centralized hub for tracking alumni data, fostering networking opportunities, and maintaining strong relationships between the institution and its graduates.
 
-**Live demo:** [Alumni Tracking System](https://alumni-c2zy.onrender.com/) · [Health check](https://alumni-c2zy.onrender.com/api/health)
+**LIVE:** [Alumni Tracking System](https://alumni-c2zy.onrender.com/)
 
 > 📖 **Documentation Links:** [Domain-Driven Design (DDD)](ddd.md) · [🎨 Brand Identity (brand.md)](brand.md) · [📐 Ease Health Design System (DESIGN.md)](DESIGN.md) · [🔌 Swagger UI Docs](#-rest-api-endpoints)
 
