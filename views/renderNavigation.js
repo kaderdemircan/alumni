@@ -1,10 +1,6 @@
 const { workspace } = require('../config/roles');
 const escapeHtml = require('./escapeHtml');
-<<<<<<< HEAD
-const renderSettings = require('./renderSettings');
-=======
 const { sitePreferences, renderSiteSettings } = require('./sitePreferences');
->>>>>>> 594117b07858225745c873b956814faae72961fa
 
 const links = [
     ['/', 'Home', 'Ana Sayfa'],
@@ -43,15 +39,10 @@ function renderNavigation(html, req) {
         : `${link('/login', t.signIn, 'site-nav__button')}
            ${link('/register', t.register, 'site-nav__button site-nav__button--primary')}`;
 
-<<<<<<< HEAD
-    return renderSettings(html.replace('<!-- SITE_NAVIGATION -->', () => `
-        <header class="site-nav"${isAdmin ? ' data-admin="true"' : ''}>
-=======
     return html.replace(/<html(?=\s|>)/i, `<html data-site-theme="${theme}"`)
         .replace('</body>', () => renderSiteSettings(preferences) + '</body>')
         .replace('<!-- SITE_NAVIGATION -->', () => `
         <header class="site-nav" lang="${language}"${isAdmin ? ' data-admin="true"' : ''}>
->>>>>>> 594117b07858225745c873b956814faae72961fa
             <div class="site-nav__inner">
                 <a class="site-nav__brand" href="/">Alumni Network</a>
                 <nav class="site-nav__links" aria-label="${t.main}">
@@ -61,7 +52,7 @@ function renderNavigation(html, req) {
                     ${account}
                 </nav>
             </div>
-        </header>`));
+        </header>`);
 }
 
 module.exports = renderNavigation;

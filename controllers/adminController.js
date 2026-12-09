@@ -9,9 +9,6 @@ const Announcement = require('../models/announcementModel');
 const Job = require('../models/jobPostingModel');
 const Application = require('../models/jobApplicationModel');
 const escapeHtml = require('../views/escapeHtml');
-<<<<<<< HEAD
-const renderSettings = require('../views/renderSettings');
-=======
 const adminPreferences = require('../views/adminPreferences');
 const { getAnalytics, readAlumniFields } = require('../models/alumniAnalytics');
 const { report: loadCareerReport } = require('../models/alumniCareer');
@@ -22,7 +19,6 @@ const { careerReport } = require('../views/careerNetwork');
 const { renderAnalytics, analyticsLabels } = require('../views/alumniAnalytics');
 const { sitePreferences, renderSiteSettings } = require('../views/sitePreferences');
 const { mailService, geoWeatherService } = require('../services');
->>>>>>> 594117b07858225745c873b956814faae72961fa
 
 function redirect(res, path, result, action) {
     const query = result.success ? `${action}=true` : 'error=' + encodeURIComponent(result.error || 'The change could not be saved.');
@@ -230,11 +226,7 @@ function sendPage(req, res, html) {
     const preferences = sitePreferences(req);
     const { language, theme, t } = adminPreferences(preferences);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-<<<<<<< HEAD
-    res.end(renderSettings(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin — Alumni</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet"></head><body>${html}</body></html>`));
-=======
     res.end(`<!DOCTYPE html><html lang="${language}" data-theme="${theme}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t.panel} — Alumni</title><link rel="stylesheet" href="/nav.css"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet"></head><body>${html}${renderSiteSettings(preferences)}</body></html>`);
->>>>>>> 594117b07858225745c873b956814faae72961fa
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
