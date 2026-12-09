@@ -489,7 +489,7 @@
             <div class="register-header-text">
                 <span class="ease-eyebrow">ACADEMIC COMMUNITY ONBOARDING</span>
                 <h1>Join the Alumni Network</h1>
-                <p>Create a student, alumni, or university staff account to connect with the university community.</p>
+                <p>Apply for a student or alumni account to connect with the university community.</p>
             </div>
             <div>
                 <span class="ease-tag-pill">● SECURE REGISTRATION</span>
@@ -597,9 +597,13 @@
                         <select id="role" name="role" class="form-select" required>
                             <option value="student">Student</option>
                             <option value="alumni">Alumni</option>
-                            <option value="staff">University Staff</option>
                         </select>
-                        <span class="input-hint">Your account type determines which hub opens when you sign in.</span>
+                        <span class="input-hint">Your selected role becomes active after an administrator approves your application.</span>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="studentNumber">Student Number <span class="req">*</span></label>
+                        <input class="form-input" id="studentNumber" name="student_number" required maxlength="50">
                     </div>
 
                     <div class="form-group" id="graduationFields" hidden>
@@ -607,7 +611,7 @@
                         <textarea id="graduationDetails" name="graduation_details" class="form-input" maxlength="500"
                                   placeholder="University, degree program, and graduation year"></textarea>
                         <span class="input-hint">An administrator will review these details against university records.</span>
-                        <label class="form-label" for="graduationYear">Graduation Year</label>
+                        <label class="form-label" for="graduationYear">Graduation Year <span class="req">*</span></label>
                         <input type="number" class="form-input" id="graduationYear" name="graduation_year" min="1900" placeholder="2024">
                         <label class="form-label" for="alumniFaculty">Faculty</label>
                         <input class="form-input" id="alumniFaculty" name="faculty" maxlength="150">
@@ -732,14 +736,14 @@
         (function() {
             const form = document.getElementById('registerForm');
             const accountType = document.getElementById('role');
-            const graduationDetails = document.getElementById('graduationDetails');
+            const graduationYear = document.getElementById('graduationYear');
             const alumniFields = document.getElementById('graduationFields');
-            document.getElementById('graduationYear').max = new Date().getFullYear();
+            graduationYear.max = new Date().getFullYear();
             function updateGraduationFields() {
                 const isAlumni = accountType.value === 'alumni';
                 alumniFields.hidden = !isAlumni;
                 alumniFields.querySelectorAll('input, select, textarea').forEach(field => { field.disabled = !isAlumni; });
-                graduationDetails.required = isAlumni;
+                graduationYear.required = isAlumni;
             }
             accountType.addEventListener('change', updateGraduationFields);
             updateGraduationFields();
@@ -852,6 +856,7 @@
                     city: document.getElementById('city').value.trim(),
                     phone: document.getElementById('phone').value.trim(),
                     role: document.getElementById('role').value,
+                    student_number: document.getElementById('studentNumber').value.trim(),
                     bio: document.getElementById('bio').value.trim(),
                     ...Object.fromEntries([...new FormData(form)].filter(([name]) =>
                         ['graduation_details', 'graduation_year', 'faculty', 'department', 'country', 'employment_status'].includes(name)))
@@ -886,7 +891,7 @@
                     document.getElementById('dossierRole').textContent = 'ACCOUNT TYPE: ' + document.getElementById('role').selectedOptions[0].textContent;
                     document.getElementById('dossierEmail').textContent = u.email || payload.email;
                     document.getElementById('successSummary').textContent = 
-                        u.alumni_verification === 'pending' ? 'Your alumni registration is awaiting review. Sign in to view your status.' :
+                        u.alumni_verification === 'pending' ? 'Your application is awaiting approval. Sign in to view your status.' :
                         'Your account is ready, ' + u.name + '. Sign in to continue.';
                     
 

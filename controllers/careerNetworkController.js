@@ -36,9 +36,9 @@ async function handleCareerNetwork(req, res, route) {
     try {
         const isCareer = route === '/career';
         const session = req.session;
-        if (!isCareer && (!session.isLoggedIn || !['alumni', 'student'].includes(session.role) || session.pendingAlumni)) {
+        if (!isCareer && (!session.isLoggedIn || !['alumni', 'student'].includes(session.role))) {
             return await page(req, res, 'Networking & Mentorship', session.isLoggedIn
-                ? '<p>Mentorship is available to students and approved alumni.</p>'
+                ? '<p>Mentorship is available to approved students and alumni.</p>'
                 : '<p>Connect with alumni and apply for mentorship based on your interests.</p><a class="alumni-action" href="/login">Sign In</a>');
         }
         const user = isCareer ? await users.getById(session.userId, { includeCareer: true }) : null;

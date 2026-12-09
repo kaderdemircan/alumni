@@ -89,7 +89,7 @@
       "post": {
         "tags": ["API Users (ApiUserController)"],
         "summary": "Register a new user account with credentials",
-        "description": "Creates a new user profile with email, salted scrypt password hash, personal details, and assigned community role.",
+        "description": "Creates a pending membership application. An administrator must approve the application before the requested role is granted.",
         "requestBody": {
           "required": true,
           "content": {
@@ -106,7 +106,9 @@
                 "birthday": "2000-05-15",
                 "age": 24,
                 "city": "İstanbul",
-                "role": "alumni"
+                "role": "alumni",
+                "student_number": "2020123456",
+                "graduation_year": 2024
               }
             }
           }
@@ -593,7 +595,7 @@
       },
       "UserRegisterInput": {
         "type": "object",
-        "required": ["name", "surname", "email", "password", "birthday"],
+        "required": ["name", "surname", "email", "password", "birthday", "role", "student_number"],
         "properties": {
           "name": {
             "type": "string",
@@ -634,8 +636,19 @@
           },
           "role": {
             "type": "string",
-            "enum": ["alumni", "student", "mentor", "mentee", "employer"],
+            "enum": ["alumni", "student"],
             "example": "alumni"
+          },
+          "student_number": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "2020123456"
+          },
+          "graduation_year": {
+            "type": "integer",
+            "description": "Required for alumni applications.",
+            "minimum": 1900,
+            "example": 2024
           }
         }
       },

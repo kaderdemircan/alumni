@@ -20,12 +20,13 @@ const renderNavigation = require('../views/renderNavigation');
 const { loadProfile, parseProfile } = require('../models/alumniProfile');
 const { renderProfile, renderProfileForm } = require('../views/alumniProfile');
 const renderMyProfile = require('../views/myProfile');
+const { sitePreferences } = require('../views/sitePreferences');
 const UserModel = require('../models/userModel');
 const PasswordResetModel = require('../models/passwordResetModel');
 const mailService = require('../services/mailService');
 const session = require('../middleware/session');
 const { requireRole } = require('../middleware/auth');
-const { workspace } = require('../config/roles');
+const { workspace, accountRole } = require('../config/roles');
 const escapeHtml = require('../views/escapeHtml');
 const errorHandler = require('../middleware/errorHandler');
 
@@ -186,7 +187,7 @@ class UserController {
             const template = await readTemplate(REGISTER_VIEW_PATH);
             let alertHtml = '';
             if (req.url.includes('registered=true') || req.url.includes('success=true')) {
-                alertHtml = '<div class="alert-box alert-success">✅ Registration complete! Welcome to the Alumni Network. You can now explore the directory or view your profile.</div>';
+                alertHtml = '<div class="alert-box alert-success">Application received. Sign in to check its status.</div>';
             }
             let html = template.replace('<!-- ALERT_MESSAGE -->', alertHtml);
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -217,7 +218,7 @@ class UserController {
                 }
 
                 const template = await readTemplate(REGISTER_VIEW_PATH);
-                const alertHtml = `<div class="alert-box alert-danger">⚠️ Registration Failed: ${result.error}</div>`;
+                const alertHtml = `<div class="alert-box alert-danger">⚠️ Registration Failed: ${escapeHtml(result.error)}</div>`;
                 let html = template.replace('<!-- ALERT_MESSAGE -->', alertHtml);
                 res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
                 return res.end(renderNavigation(html, req));
@@ -503,7 +504,7 @@ class UserController {
     async renderLogin(req, res, status = 200, message = '') {
         try {
             if (status === 200 && req.session.isLoggedIn) {
-                res.writeHead(303, { Location: req.session.pendingAlumni ? '/profile' : workspace(req.session.role).path });
+                res.writeHead(303, { Location: workspace(req.session.role).path });
                 return res.end();
             }
             const template = await readTemplate(path.join(__dirname, '..', 'views', 'login.html'));
@@ -512,7 +513,7 @@ class UserController {
             const reset = params.get('reset') === 'true';
             const alert = message ? `<div class="alert-box alert-danger" role="alert">${escapeHtml(message)}</div>` :
                 reset ? '<div class="alert-box alert-success" role="status">Your password has been updated. Sign in with your new password.</div>' :
-                registered ? '<div class="alert-box alert-success" role="status">Account created. Sign in to continue.</div>' : '';
+                registered ? '<div class="alert-box alert-success" role="status">Application received. Sign in to check its status.</div>' : '';
             res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
             res.end(renderNavigation(template.replace('<!-- ALERT_MESSAGE -->', () => alert), req));
         } catch (error) {
@@ -641,7 +642,7 @@ class UserController {
                 return this.renderLogin(req, res, 401, 'The email address or password is incorrect, or this account is inactive.');
             }
             session.start(req, res, user);
-            res.writeHead(303, { Location: user.role === 'alumni' && user.alumni_verification === 'pending' ? '/profile' : workspace(user.role).path });
+            res.writeHead(303, { Location: workspace(accountRole(user)).path });
             res.end();
         } catch (error) {
             errorHandler(req, res, error);
@@ -699,8 +700,9 @@ class UserController {
             const page = workspace(role || req.session.role);
             if (!role) {
                 const saved = new URL(req.url, 'http://localhost').searchParams.get('saved') === 'true';
-                const info = user.role === 'alumni' ? await loadProfile(user) : null;
-                const html = renderNavigation(renderMyProfile(user, page, req.session, info, saved), req);
+                const info = req.session.role === 'alumni' ? await loadProfile(user) : null;
+                const { language } = sitePreferences(req);
+                const html = renderNavigation(renderMyProfile(user, page, req.session, info, saved, language), req);
                 res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
                 return res.end(html);
             }

@@ -41,9 +41,9 @@ async function handleAdminRoutes(req, res) {
     if (url === '/admin/alumni-review' && method === 'GET') {
         await adminController.alumniReview(req, res); return true;
     }
-    const review = url.match(/^\/admin\/alumni-review\/(\d+)\/(approve|delete)$/);
+    const review = url.match(/^\/admin\/alumni-review\/(\d+)\/(approve|reject)$/);
     if (review && method === 'POST') {
-        await adminController.reviewAlumnus(req, res, review[1], review[2]); return true;
+        await adminController.reviewApplication(req, res, review[1], review[2]); return true;
     }
     if (url === '/admin/profile' && method === 'GET') {
         await adminController.profile(req, res); return true;

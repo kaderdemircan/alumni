@@ -71,6 +71,7 @@
 .profile-saved { margin-top: 1rem; padding: .8rem 1rem; border: 1px solid var(--profile-line); border-radius: 12px; background: var(--profile-surface); color: var(--profile-text); }
 
 .profile-columns { display: grid; grid-template-columns: minmax(215px, 1fr) minmax(0, 3.3fr); gap: 1.25rem; margin-top: 1.25rem; }
+.profile-columns--single { grid-template-columns: 1fr; }
 .profile-sidebar { position: sticky; top: 5.5rem; align-self: start; min-width: 0; }
 .profile-panel, .profile-content .alumni-card {
     min-width: 0;

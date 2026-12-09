@@ -449,21 +449,22 @@ class MailService {
     async sendRegistrationEmail(user) {
         const cfg = this.getConfig();
         const fullName = `${user.name || ''} ${user.surname || ''}`.trim() || 'Member';
-        const isPending = user.role === 'alumni' && user.alumni_verification === 'pending';
+        const isPending = user.alumni_verification === 'pending';
+        const role = user.requested_role || user.role || 'member';
         const loginUrl = `${cfg.baseUrl}/login`;
 
         const subject = isPending
             ? 'Alumni Network Registration Received (Pending Review)'
             : 'Welcome to the Alumni Network!';
         const statusNote = isPending
-            ? 'Your alumni graduation details are currently awaiting administrator verification. You can sign in to view your status.'
+            ? 'Your membership application is awaiting administrator review. You can sign in to view its status.'
             : 'Your account is active and ready. You can now sign in to explore the directory, events, jobs, and mentorship hubs.';
 
-        const text = `Hello ${fullName},\n\nThank you for registering with the Alumni Tracking System as a ${user.role || 'member'}.\n${statusNote}\n\nSign in here: ${loginUrl}\n`;
+        const text = `Hello ${fullName},\n\nThank you for registering with the Alumni Tracking System as a ${role}.\n${statusNote}\n\nSign in here: ${loginUrl}\n`;
         const html = this._wrapEmailLayout(
             'Account Registration',
             `Welcome, ${fullName}.`,
-            `<p>Thank you for joining the <strong>Alumni Tracking System</strong> with account type <strong>${escapeHtml(user.role || 'member')}</strong>.</p><p>${escapeHtml(statusNote)}</p>`,
+            `<p>Thank you for joining the <strong>Alumni Tracking System</strong> with account type <strong>${escapeHtml(role)}</strong>.</p><p>${escapeHtml(statusNote)}</p>`,
             'Sign In to Your Account',
             loginUrl
         );

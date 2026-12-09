@@ -293,24 +293,30 @@ class AdminController {
     async alumniReview(req, res) {
         const preferences = adminPreferences(sitePreferences(req));
         const { t } = preferences;
-        const pending = await UserModel.pendingAlumni();
+        const pending = await UserModel.pendingApplications();
         const result = new URL(req.url, 'http://localhost').searchParams.get('result');
-        const message = result === 'approved' ? t.approved : result === 'deleted' ? t.deleted :
+        const message = result === 'approved' ? t.approved : result === 'rejected' ? t.rejected :
             result === 'changed' ? t.changed : '';
         const cards = pending.map(account => `
             <article class="form-card review-card">
                 <h2>${escapeHtml(account.name)} ${escapeHtml(account.surname)}</h2>
                 <dl class="admin-fields">
                     <dt>${t.email}</dt><dd>${escapeHtml(account.email)}</dd>
+                    <dt>${t.role}</dt><dd>${account.requested_role === 'student' ? t.student : t.alumni}</dd>
+                    <dt>${t.studentNumber}</dt><dd>${escapeHtml(account.application_student_number || '—')}</dd>
+                    ${account.requested_role === 'alumni' ? `<dt>${t.graduationYear}</dt><dd>${escapeHtml(account.graduation_year || '—')}</dd>` : ''}
                     <dt>${t.details}</dt><dd>${escapeHtml(account.graduation_details || '—')}</dd>
+                    <dt>${t.academicMatch}</dt><dd>${account.matches?.length
+                        ? `<ul>${account.matches.map(record => `<li>${escapeHtml([record.name + ' ' + record.surname, record.faculty,
+                            record.department, record.graduation_year].filter(Boolean).join(' · '))}</li>`).join('')}</ul>`
+                        : t.noAcademicMatch}</dd>
                 </dl>
                 <div class="review-actions">
                     <form method="post" action="/admin/alumni-review/${Number(account.id)}/approve">
                         <button class="btn btn-success" type="submit">${t.approve}</button>
                     </form>
-                    <form method="post" action="/admin/alumni-review/${Number(account.id)}/delete"
-                          data-confirm="${escapeHtml(t.confirm)}" onsubmit="return confirm(this.dataset.confirm)">
-                        <button class="btn btn-danger" type="submit">${t.remove}</button>
+                    <form method="post" action="/admin/alumni-review/${Number(account.id)}/reject">
+                        <button class="btn btn-danger" type="submit">${t.reject}</button>
                     </form>
                 </div>
             </article>`).join('');
@@ -321,9 +327,9 @@ class AdminController {
         sendPage(req, res, html);
     }
 
-    async reviewAlumnus(req, res, id, action) {
-        const changed = await UserModel.reviewAlumnus(id, action);
-        const result = changed ? (action === 'approve' ? 'approved' : 'deleted') : 'changed';
+    async reviewApplication(req, res, id, action) {
+        const changed = await UserModel.reviewApplication(id, action);
+        const result = changed ? (action === 'approve' ? 'approved' : 'rejected') : 'changed';
         res.writeHead(303, { Location: '/admin/alumni-review?result=' + result });
         res.end();
     }
@@ -730,6 +736,10 @@ class AdminController {
                         </div>
                     </div>
                     <div class="form-row">
+                        <div class="form-group"><label>Student number (student or alumni)</label><input name="student_number" maxlength="50"></div>
+                        <div class="form-group"><label>Graduation year (alumni)</label><input name="graduation_year" type="number" min="1900" max="${new Date().getUTCFullYear()}"></div>
+                    </div>
+                    <div class="form-row">
                         <div class="form-group"><label>City</label><input name="city" placeholder="İstanbul"></div>
                         <div class="form-group"><label>Birthday</label><input type="date" name="birthday"></div>
                     </div>
@@ -818,6 +828,9 @@ class AdminController {
         const user = await UserModel.getById(id);
         const editPage = `/admin/users/${id}/edit`;
         if (!user) return redirect(res, '/admin/users', { error: 'Account not found.' });
+        if (body.role !== user.role && (user.role === 'applicant' || ['student', 'alumni'].includes(body.role))) {
+            return redirect(res, editPage, { error: 'Use application review to grant a student or alumni role.' });
+        }
         if (!['student', 'alumni', 'staff', 'admin', user.role].includes(body.role) ||
             !['active', 'inactive'].includes(body.status) || !body.name?.trim() || !body.surname?.trim() ||
             (body.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim())) ||

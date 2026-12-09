@@ -92,10 +92,10 @@ async function report() {
     if (db.isConnected) {
         const [alumni, roles] = await Promise.all([
             db.query(`SELECT id, name, surname, employment_status FROM users
-                WHERE role = 'alumni' AND alumni_verification IS DISTINCT FROM 'pending'`),
+                WHERE role = 'alumni' AND alumni_verification = 'approved'`),
             db.query(`SELECT ${columns} FROM work_experiences
                 WHERE user_id IN (SELECT id FROM users WHERE role = 'alumni'
-                    AND alumni_verification IS DISTINCT FROM 'pending')`)
+                    AND alumni_verification = 'approved')`)
         ]);
         members = alumni.rows;
         entries = roles.rows;

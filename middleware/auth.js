@@ -29,23 +29,20 @@ function allowRequest(req, res) {
         return deny(req, res, 403, 'Cross-site requests are forbidden.');
     }
     if (/^\/admin(?:\/|$)/.test(path)) return requireRole(req, res, 'admin');
-    if (req.session.pendingAlumni && /^\/(?:alumni-hub|(?:api\/)?users)(?:\/|$)/.test(path)) {
-        return deny(req, res, 403, 'Your alumni registration is awaiting review.');
-    }
-    if (req.session.pendingAlumni && /^\/api\/jobs\/\d+\/applications$/.test(path) && !read) {
-        return deny(req, res, 403, 'Your alumni registration is awaiting review.');
+    if (req.session.applicationStatus &&
+        (/^\/(?:student|alumni-hub|staff|mentorship|career|messages|(?:api\/)?users|api\/messages)(?:\/|$)/.test(path) ||
+         /^\/events\/(?:history|\d+\/rsvp)$/.test(path) || /^\/api\/jobs\/\d+\/applications$/.test(path))) {
+        return deny(req, res, 403, 'This feature requires an approved application.');
     }
     if (path === '/events/history') return requireAuth(req, res);
     if (/^\/events\/\d+\/rsvp$/.test(path)) {
-        if (req.session.pendingAlumni) return deny(req, res, 403, 'Your alumni registration is awaiting review.');
         return requireAuth(req, res);
     }
     if (path === '/career' || (path === '/mentorship' && !read)) {
-        if (req.session.pendingAlumni) return deny(req, res, 403, 'Your alumni registration is awaiting review.');
         return path === '/career' ? requireRole(req, res, 'alumni') : requireRole(req, res, 'alumni', 'student');
     }
     if (path === '/profile/edit') return requireRole(req, res, 'alumni');
-    if (/^\/(profile|alumni-hub|staff|logout)$/.test(path)) return requireAuth(req, res);
+    if (/^\/(profile|student|alumni-hub|staff|logout)$/.test(path)) return requireAuth(req, res);
     const userApplications = path.match(/^\/api\/users\/(\d+)\/applications$/);
     if (userApplications) {
         if (!requireAuth(req, res)) return false;

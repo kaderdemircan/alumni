@@ -80,12 +80,12 @@ function memberEvents(events, session, result, history) {
     const now = Date.now();
     const upcoming = events.filter(event => Date.parse(event.event_date) > now);
     const cards = upcoming.length
-        ? upcoming.map(event => card(event, session.isLoggedIn && !session.pendingAlumni, !session.isLoggedIn)).join('')
+        ? upcoming.map(event => card(event, session.isLoggedIn && !session.applicationStatus, !session.isLoggedIn)).join('')
         : demoEventCards(now);
     return `${notice(result)}
         <p>Meet other alumni, attend career events, and reserve a spot.</p>
         ${session.isLoggedIn ? '<p><a href="/events/history">My Event History</a></p>' : ''}
-        ${session.pendingAlumni ? '<p>You can reserve a spot after your alumni account is approved.</p>' : ''}
+        ${session.applicationStatus ? '<p>Reservations require an approved application.</p>' : ''}
         ${upcoming.length ? '' : '<p>Demo events · Reservations unavailable</p>'}
         <div class="event-list">${cards}</div>
         <script>

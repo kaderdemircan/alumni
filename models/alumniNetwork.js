@@ -27,7 +27,7 @@ async function members() {
     const rows = db.isConnected ? (await db.query(`
         SELECT id, name, surname, role, networking_preferences, alumni_profile FROM users
         WHERE role IN ('alumni', 'student') AND status IS DISTINCT FROM 'inactive'
-            AND alumni_verification IS DISTINCT FROM 'pending' AND password_hash IS NOT NULL ORDER BY name, id
+            AND alumni_verification = 'approved' AND password_hash IS NOT NULL ORDER BY name, id
     `)).rows : users.localNetworkMembers();
     return rows.map(user => ({
         id: Number(user.id), name: user.name + ' ' + user.surname, role: user.role,

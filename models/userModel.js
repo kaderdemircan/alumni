@@ -10,10 +10,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const db = require('../config/db');
+const { accountRole } = require('../config/roles');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'users.json');
-const registrationRoles = ['student', 'alumni', 'staff'];
+const registrationRoles = ['student', 'alumni'];
 
 class UserModel {
     constructor() {
@@ -29,6 +30,12 @@ class UserModel {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed)) {
                     this.users = parsed;
+                    for (const user of this.users) {
+                        if (!registrationRoles.includes(user.role) || user.alumni_verification === 'approved') continue;
+                        user.requested_role = user.role;
+                        user.role = 'applicant';
+                        user.alumni_verification = user.alumni_verification === 'rejected' ? 'rejected' : 'pending';
+                    }
                     if (this.users.length > 0) {
                         this.currentId = Math.max(...this.users.map(u => u.id || 0)) + 1;
                     }
@@ -83,7 +90,7 @@ class UserModel {
     async getAll({ includePending = true } = {}) {
         try {
             const res = await db.query(
-                "SELECT id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, role, status, phone, bio FROM users WHERE ($1 OR role IS DISTINCT FROM 'alumni' OR alumni_verification IS DISTINCT FROM 'pending') ORDER BY id ASC;",
+                "SELECT id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, role, status, phone, bio FROM users WHERE ($1 OR (role <> 'applicant' AND (role NOT IN ('student', 'alumni') OR alumni_verification = 'approved'))) ORDER BY id ASC;",
                 [includePending]
             );
             return res.rows.map(r => ({
@@ -97,8 +104,10 @@ class UserModel {
                 role: r.role, status: r.status, phone: r.phone, bio: r.bio
             }));
         } catch (error) {
-            return this.users.filter(u => includePending || u.role !== 'alumni' || u.alumni_verification !== 'pending')
-                .map(({ password_hash, graduation_details, admin_language, admin_theme, alumni_profile, career_history, networking_preferences, ...u }) => u);
+            if (db.isConnected) throw error;
+            return this.users.filter(u => includePending || accountRole(u) !== 'applicant')
+                .map(({ password_hash, graduation_details, application_student_number, requested_role, alumni_verification,
+                    admin_language, admin_theme, alumni_profile, career_history, networking_preferences, ...u }) => u);
         }
     }
 
@@ -142,7 +151,7 @@ class UserModel {
 
         try {
             const res = await db.query(
-                "SELECT id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, role, status, password_hash, alumni_verification, admin_language, admin_theme FROM users WHERE LOWER(email) = $1 LIMIT 1;",
+                "SELECT id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, role, status, password_hash, alumni_verification, requested_role, admin_language, admin_theme FROM users WHERE LOWER(email) = $1 LIMIT 1;",
                 [normalized]
             );
             if (res.rows.length > 0) {
@@ -158,7 +167,8 @@ class UserModel {
                     role: r.role || 'alumni',
                     status: r.status || 'active',
                     password_hash: r.password_hash || '',
-                    alumni_verification: r.alumni_verification, admin_language: r.admin_language, admin_theme: r.admin_theme
+                    alumni_verification: r.alumni_verification, requested_role: r.requested_role,
+                    admin_language: r.admin_language, admin_theme: r.admin_theme
                 };
             }
             return null;
@@ -176,7 +186,7 @@ class UserModel {
      */
     async register(userData, { admin = false } = {}) {
         if (!userData || typeof userData !== 'object' ||
-            ['name', 'surname', 'email', 'password', 'confirmPassword', 'birthday', 'city', 'role', 'bio', 'phone', 'graduation_details']
+            ['name', 'surname', 'email', 'password', 'confirmPassword', 'birthday', 'city', 'role', 'bio', 'phone', 'graduation_details', 'student_number']
                 .some(key => userData[key] != null && typeof userData[key] !== 'string')) {
             return { success: false, error: 'Invalid registration payload' };
         }
@@ -189,9 +199,16 @@ class UserModel {
         let birthday = (userData.birthday || '').trim();
         let age = userData.age !== undefined && userData.age !== '' ? Number(userData.age) : null;
         const city = (userData.city || '').trim();
-        const role = (userData.role || 'alumni').trim().toLowerCase();
-        if (!registrationRoles.includes(role) && !(admin && role === 'admin')) {
+        const chosenRole = (userData.role || (admin ? 'alumni' : '')).trim().toLowerCase();
+        const memberRole = registrationRoles.includes(chosenRole);
+        if (!memberRole && !(admin && ['admin', 'staff'].includes(chosenRole))) {
             return { success: false, error: 'Choose a valid account type' };
+        }
+        const requestedRole = memberRole ? chosenRole : null;
+        const role = requestedRole ? 'applicant' : chosenRole;
+        const studentNumber = requestedRole ? (userData.student_number || '').trim() : '';
+        if (requestedRole && (!studentNumber || studentNumber.length > 50 || /[\s\p{Cc}]/u.test(studentNumber))) {
+            return { success: false, error: 'Enter a valid student number (up to 50 characters, with no spaces).' };
         }
         const bio = (userData.bio || '').trim();
         const phone = (userData.phone || '').trim();
@@ -263,16 +280,19 @@ class UserModel {
 
         // 4. Role and Status determination
         const graduationDetails = (userData.graduation_details || '').trim();
-        const verification = role === 'alumni' && !admin ? 'pending' : null;
-        if (verification && (!graduationDetails || graduationDetails.length > 500)) {
-            return { success: false, error: 'Enter your university, degree program, and graduation year (up to 500 characters).' };
+        const verification = requestedRole ? 'pending' : null;
+        if (graduationDetails.length > 500) {
+            return { success: false, error: 'Graduation details must be at most 500 characters.' };
         }
         let alumniFields = {};
-        if (role === 'alumni') {
+        if (chosenRole === 'alumni') {
             try {
                 alumniFields = require('./alumniAnalytics').readAlumniFields(userData);
             } catch (error) {
                 return { success: false, error: error.message };
+            }
+            if (requestedRole && !alumniFields.graduation_year) {
+                return { success: false, error: 'Enter your graduation year.' };
             }
         }
         const status = admin && userData.status === 'inactive' ? 'inactive' : 'active';
@@ -281,12 +301,12 @@ class UserModel {
         // 5. Database persistence
         try {
             const res = await db.query(
-                `INSERT INTO users (name, surname, age, birthday, email, password_hash, city, phone, bio, status, role, graduation_details, alumni_verification, graduation_year, faculty, department, country, employment_status)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+                `INSERT INTO users (name, surname, age, birthday, email, password_hash, city, phone, bio, status, role, graduation_details, alumni_verification, graduation_year, faculty, department, country, employment_status, requested_role, application_student_number)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
                  RETURNING id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, status;`,
                 [name, surname, age, birthday, email, password_hash, city, phone, bio, status, role, graduationDetails || null, verification,
                     alumniFields.graduation_year, alumniFields.faculty, alumniFields.department,
-                    alumniFields.country, alumniFields.employment_status]
+                    alumniFields.country, alumniFields.employment_status, requestedRole, studentNumber || null]
             );
 
             if (res.rows.length > 0) {
@@ -300,7 +320,7 @@ class UserModel {
                     email: r.email,
                     city: r.city || '',
                     role,
-                    status: r.status, alumni_verification: verification
+                    status: r.status, alumni_verification: verification, requested_role: requestedRole
                 };
                 return { success: true, user: newUser };
             }
@@ -323,44 +343,58 @@ class UserModel {
             city,
             role,
             ...alumniFields,
-            status, phone, bio, graduation_details: graduationDetails || null, alumni_verification: verification,
+            status, phone, bio, graduation_details: graduationDetails || null, alumni_verification: verification, requested_role: requestedRole,
             created_at: new Date().toISOString()
         };
 
-        this.users.push({ ...newUser, password_hash });
+        this.users.push({ ...newUser, password_hash, application_student_number: studentNumber || null });
         this._saveFallback();
 
         const { graduation_details, ...profile } = newUser;
         return { success: true, user: profile };
     }
 
-    async pendingAlumni() {
+    async pendingApplications() {
         try {
-            const result = await db.query(`SELECT id, name, surname, email, graduation_details FROM users
-                WHERE role = 'alumni' AND alumni_verification = 'pending' ORDER BY id`);
-            return result.rows;
+            const { rows } = await db.query(`SELECT id, name, surname, email, graduation_details, graduation_year,
+                requested_role, application_student_number FROM users
+                WHERE role = 'applicant' AND alumni_verification = 'pending' ORDER BY id`);
+            if (!rows.some(account => account.application_student_number)) return rows;
+            const { rows: [schema] } = await db.query("SELECT to_regclass('academic_records') IS NOT NULL AS available");
+            if (!schema.available) return rows;
+            const numbers = rows.map(account => account.application_student_number).filter(Boolean);
+            const { rows: records } = await db.query(`SELECT a.student_number, a.graduation_year, a.faculty, a.department,
+                u.name, u.surname FROM academic_records a JOIN users u ON u.id = a.user_id
+                WHERE a.student_number = ANY($1::text[]) ORDER BY a.id`, [numbers]);
+            const byNumber = new Map();
+            for (const record of records) {
+                if (!byNumber.has(record.student_number)) byNumber.set(record.student_number, []);
+                byNumber.get(record.student_number).push(record);
+            }
+            return rows.map(account => ({ ...account, matches: byNumber.get(account.application_student_number) || [] }));
         } catch (error) {
             if (db.isConnected) throw error;
-            return this.users.filter(user => user.role === 'alumni' && user.alumni_verification === 'pending');
+            return this.users.filter(user => user.role === 'applicant' && user.alumni_verification === 'pending');
         }
     }
 
-    async reviewAlumnus(id, action) {
+    async reviewApplication(id, action) {
+        if (!['approve', 'reject'].includes(action)) return false;
         const approve = action === 'approve';
-        const where = "WHERE id = $1 AND role = 'alumni' AND alumni_verification = 'pending'";
         try {
-            const statement = approve
-                ? "UPDATE users SET alumni_verification = 'approved', updated_at = NOW()"
-                : 'DELETE FROM users';
-            const result = await db.query(`${statement} ${where}`, [id]);
+            const result = await db.query(`UPDATE users
+                SET role = CASE WHEN $2 THEN requested_role ELSE role END,
+                    alumni_verification = CASE WHEN $2 THEN 'approved' ELSE 'rejected' END, updated_at = NOW()
+                WHERE id = $1 AND role = 'applicant' AND alumni_verification = 'pending'
+                    AND requested_role IN ('student', 'alumni')`, [id, approve]);
             return result.rowCount === 1;
         } catch (error) {
             if (db.isConnected) throw error;
-            const index = this.users.findIndex(user =>
-                user.id === Number(id) && user.role === 'alumni' && user.alumni_verification === 'pending');
-            if (index === -1) return false;
-            if (approve) this.users[index].alumni_verification = 'approved';
-            else this.users.splice(index, 1);
+            const user = this.users.find(account => account.id === Number(id) && account.role === 'applicant' &&
+                account.alumni_verification === 'pending' && registrationRoles.includes(account.requested_role));
+            if (!user) return false;
+            if (approve) user.role = user.requested_role;
+            user.alumni_verification = approve ? 'approved' : 'rejected';
             this._saveFallback();
             return true;
         }
@@ -371,14 +405,14 @@ class UserModel {
     }
 
     localCareerMembers() {
-        return this.users.filter(user => (user.role || 'alumni') === 'alumni' && user.alumni_verification !== 'pending')
+        return this.users.filter(user => accountRole(user) === 'alumni')
             .map(({ id, name, surname, employment_status, career_history }) =>
                 ({ id, name, surname, employment_status, career_history }));
     }
 
     localNetworkMembers() {
-        return this.users.filter(user => ['alumni', 'student'].includes(user.role) && user.password_hash &&
-            user.status !== 'inactive' && user.alumni_verification !== 'pending');
+        return this.users.filter(user => registrationRoles.includes(accountRole(user)) && user.password_hash &&
+            user.status !== 'inactive');
     }
 
     updateLocalCareer(id, change, closeCurrent, validateTimeline) {
@@ -428,7 +462,7 @@ class UserModel {
 
         try {
             const res = await db.query(
-                "SELECT id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, role, status, phone, bio, alumni_verification, graduation_year, faculty, department, country, employment_status, alumni_profile FROM users WHERE id = $1 AND ($2 OR role IS DISTINCT FROM 'alumni' OR alumni_verification IS DISTINCT FROM 'pending') LIMIT 1;",
+                "SELECT id, name, surname, age, TO_CHAR(birthday, 'YYYY-MM-DD') AS birthday, email, city, role, status, phone, bio, alumni_verification, graduation_year, faculty, department, country, employment_status, alumni_profile FROM users WHERE id = $1 AND ($2 OR (role <> 'applicant' AND (role NOT IN ('student', 'alumni') OR alumni_verification = 'approved'))) LIMIT 1;",
                 [numericId, includePending]
             );
             if (res.rows.length > 0) {
@@ -450,8 +484,10 @@ class UserModel {
             return null;
         } catch (error) {
             const user = this.users.find(u => u.id === numericId);
-            if (!user || (!includePending && user.role === 'alumni' && user.alumni_verification === 'pending')) return null;
-            const { password_hash, graduation_details, admin_language, admin_theme, alumni_profile, career_history, networking_preferences, ...profile } = user;
+            if (db.isConnected) throw error;
+            if (!user || (!includePending && accountRole(user) === 'applicant')) return null;
+            const { password_hash, graduation_details, application_student_number, requested_role,
+                admin_language, admin_theme, alumni_profile, career_history, networking_preferences, ...profile } = user;
             return { ...profile, ...(includeAlumniProfile && { alumni_profile }), ...(includeCareer && { career_history }) };
         }
     }

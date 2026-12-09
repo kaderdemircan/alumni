@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const User = require('../models/userModel');
-const { workspace } = require('../config/roles');
+const { accountRole } = require('../config/roles');
 const parseCookies = require('./cookieParser');
 
 const sessions = new Map();
@@ -34,11 +34,13 @@ async function sessionMiddleware(req, res) {
         sessions.delete(token);
         return;
     }
+    const role = accountRole(user);
     req.session = {
         isLoggedIn: true,
         userId: user.id,
-        role: workspace(user.role).role,
-        pendingAlumni: user.role === 'alumni' && user.alumni_verification === 'pending',
+        role,
+        applicationStatus: role === 'applicant' ? (user.alumni_verification === 'rejected' ? 'rejected' : 'pending') : null,
+        requestedRole: role === 'applicant' ? user.requested_role || user.role : null,
         adminLanguage: user.admin_language,
         adminTheme: user.admin_theme,
         name: `${user.name} ${user.surname}`

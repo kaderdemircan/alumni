@@ -40,17 +40,12 @@ function handleUserRoutes(req, res) {
     }
     if (url === '/api/auth/session' && method === 'GET') {
         const { isLoggedIn, role } = req.session;
-        const page = req.session.pendingAlumni ? { path: '/profile', title: 'My Profile' } : workspace(role);
+        const page = workspace(role);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(isLoggedIn ? { isLoggedIn, role, path: page.path, title: page.title } : { isLoggedIn }));
         return true;
     }
-    if (url === '/student' && method === 'GET') {
-        res.writeHead(303, { Location: '/' });
-        res.end();
-        return true;
-    }
-    const hubs = { '/alumni-hub': 'alumni', '/staff': 'staff' };
+    const hubs = { '/student': 'student', '/alumni-hub': 'alumni', '/staff': 'staff' };
     if (method === 'GET' && Object.hasOwn(hubs, url)) {
         UserController.workspace(req, res, hubs[url]);
         return true;

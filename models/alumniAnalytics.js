@@ -50,7 +50,7 @@ async function loadAlumni() {
         const { rows } = await db.query(`
             SELECT ${academicFields}, ${employment} AS employment_status, u.city, u.country
             FROM users u ${academicJoin}
-            WHERE u.role = 'alumni' AND u.alumni_verification IS DISTINCT FROM 'pending'
+            WHERE u.role = 'alumni' AND u.alumni_verification = 'approved'
         `);
         return rows;
     } catch (error) {
