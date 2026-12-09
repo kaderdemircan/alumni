@@ -44,7 +44,13 @@ function renderNavigation(html, req) {
         .replace('<!-- SITE_NAVIGATION -->', () => `
         <header class="site-nav" lang="${language}"${isAdmin ? ' data-admin="true"' : ''}>
             <div class="site-nav__inner">
-                <a class="site-nav__brand" href="/">Alumni Network</a>
+                <a class="site-nav__brand" href="/">
+                    <img src="/istanbul-university.jpg" width="42" height="42" alt="">
+                    <span class="site-nav__brand-text">
+                        <strong>İSTANBUL UNIVERSITY</strong>
+                        <small>Alumni Tracking System</small>
+                    </span>
+                </a>
                 <nav class="site-nav__links" aria-label="${t.main}">
                     ${links.map(([url, en, tr]) => link(url, language === 'tr' ? tr : en)).join('')}
                 </nav>

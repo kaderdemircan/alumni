@@ -62,11 +62,11 @@ const server = http.createServer(async (req, res) => {
         if (!allowRequest(req, res)) return;
         if (await handleAdminRoutes(req, res)) return;
         // ── Static assets ─────────────────────────────────────────────────────
-        if (/^\/(?:(?:nav|settings)\.(?:css|js)|profile\.css)$/.test(req.url)) {
-            const isCss = req.url.endsWith('.css');
+        if (/^\/(?:(?:nav|settings)\.(?:css|js)|profile\.css|istanbul-university\.jpg)$/.test(req.url)) {
+            const assetTypes = { '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.jpg': 'image/jpeg' };
             return fs.readFile(path.join(__dirname, 'public', req.url.slice(1)), (err, content) => {
                 if (err) return errorHandler(req, res, err, 500);
-                res.writeHead(200, { 'Content-Type': isCss ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8' });
+                res.writeHead(200, { 'Content-Type': assetTypes[path.extname(req.url)] });
                 res.end(content);
             });
         }
