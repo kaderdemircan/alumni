@@ -21,7 +21,7 @@ function renderNavigation(html, req) {
     const session = req.session;
     const isAdmin = session?.role === 'admin';
     const page = workspace(session?.role);
-    const hubLabels = { student: 'Öğrenci Merkezi', alumni: 'Mezun Merkezi', staff: 'Personel Merkezi', admin: 'Yönetim Paneli' };
+    const hubLabels = { alumni: 'Mezun Merkezi', staff: 'Personel Merkezi', admin: 'Yönetim Paneli' };
 
     function link(href, label, className = '') {
         const pageIsActive = pathname === href;
@@ -31,7 +31,7 @@ function renderNavigation(html, req) {
     }
 
     const account = session?.isLoggedIn
-        ? `${session.pendingAlumni ? '' : link(page.path, language === 'tr' ? hubLabels[page.role] : page.title, 'site-nav__hub')}
+        ? `${session.pendingAlumni || page.path === '/' ? '' : link(page.path, language === 'tr' ? hubLabels[page.role] : page.title, 'site-nav__hub')}
            ${link('/profile', t.profile, 'site-nav__button')}
            <form method="post" action="/logout">
                <button class="site-nav__button site-nav__button--primary" type="submit">${t.signOut}</button>

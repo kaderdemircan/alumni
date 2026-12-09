@@ -17,6 +17,28 @@ function notice(result, invalid) {
 const formatDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul' });
 const typeOf = event => Object.hasOwn(eventTypes, event.event_type) ? eventTypes[event.event_type] : event.event_type || 'Event';
 
+const demoEvents = [
+    { days: 7, event_type: 'networking', title: 'Alumni Coffee & Connections', location: 'Istanbul',
+        description: 'Meet alumni from different departments and trade ideas about life after graduation.' },
+    { days: 14, event_type: 'career', title: 'CV & Interview Workshop', location: 'Online',
+        description: 'Get practical feedback on your CV and practice answering common interview questions.' },
+    { days: 21, event_type: 'reunion', title: 'Alumni Campus Reunion', location: 'Istanbul',
+        description: 'Reconnect with classmates, tour the campus, and catch up over an evening reception.' }
+];
+
+function demoEventCards(now) {
+    return demoEvents.map(event => {
+        const date = new Date(now);
+        date.setUTCDate(date.getUTCDate() + event.days);
+        date.setUTCHours(15, 0, 0, 0);
+        return `<section class="alumni-card event-card">
+            <h3>${escapeHtml(event.title)}</h3>
+            <p><strong>${escapeHtml(typeOf(event))}</strong> · ${formatDate.format(date)} Istanbul<br>${escapeHtml(event.location)}</p>
+            <p class="event-description">${escapeHtml(event.description)}</p>
+        </section>`;
+    }).join('');
+}
+
 function summary(event) {
     return `<p><strong>${escapeHtml(typeOf(event))}</strong> · ${formatDate.format(new Date(event.event_date))} Istanbul<br>
     ${escapeHtml(event.location)} · ${event.reserved}${event.capacity === null ? '' : ' / ' + event.capacity} reserved</p>`;
@@ -55,12 +77,17 @@ function memberEvents(events, session, result, history) {
         return `<p><a href="/events">Browse upcoming events</a></p>
             <div class="event-list">${own.map(event => card(event, false, false)).join('') || '<p>You have no event reservations yet.</p>'}</div>`;
     }
-    const upcoming = events.filter(event => Date.parse(event.event_date) > Date.now());
+    const now = Date.now();
+    const upcoming = events.filter(event => Date.parse(event.event_date) > now);
+    const cards = upcoming.length
+        ? upcoming.map(event => card(event, session.isLoggedIn && !session.pendingAlumni, !session.isLoggedIn)).join('')
+        : demoEventCards(now);
     return `${notice(result)}
         <p>Meet other alumni, attend career events, and reserve a spot.</p>
         ${session.isLoggedIn ? '<p><a href="/events/history">My Event History</a></p>' : ''}
         ${session.pendingAlumni ? '<p>You can reserve a spot after your alumni account is approved.</p>' : ''}
-        <div class="event-list">${upcoming.map(event => card(event, session.isLoggedIn && !session.pendingAlumni, !session.isLoggedIn)).join('') || '<p>No upcoming events.</p>'}</div>
+        ${upcoming.length ? '' : '<p>Demo events · Reservations unavailable</p>'}
+        <div class="event-list">${cards}</div>
         <script>
         document.addEventListener('click', async function (e) {
             const btn = e.target.closest('.check-weather-btn');

@@ -45,7 +45,12 @@ function handleUserRoutes(req, res) {
         res.end(JSON.stringify(isLoggedIn ? { isLoggedIn, role, path: page.path, title: page.title } : { isLoggedIn }));
         return true;
     }
-    const hubs = { '/student': 'student', '/alumni-hub': 'alumni', '/staff': 'staff' };
+    if (url === '/student' && method === 'GET') {
+        res.writeHead(303, { Location: '/' });
+        res.end();
+        return true;
+    }
+    const hubs = { '/alumni-hub': 'alumni', '/staff': 'staff' };
     if (method === 'GET' && Object.hasOwn(hubs, url)) {
         UserController.workspace(req, res, hubs[url]);
         return true;

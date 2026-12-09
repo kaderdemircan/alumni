@@ -45,7 +45,7 @@ function allowRequest(req, res) {
         return path === '/career' ? requireRole(req, res, 'alumni') : requireRole(req, res, 'alumni', 'student');
     }
     if (path === '/profile/edit') return requireRole(req, res, 'alumni');
-    if (/^\/(profile|student|alumni-hub|staff|logout)$/.test(path)) return requireAuth(req, res);
+    if (/^\/(profile|alumni-hub|staff|logout)$/.test(path)) return requireAuth(req, res);
     const userApplications = path.match(/^\/api\/users\/(\d+)\/applications$/);
     if (userApplications) {
         if (!requireAuth(req, res)) return false;
