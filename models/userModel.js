@@ -14,7 +14,8 @@ const { accountRole } = require('../config/roles');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'users.json');
-const registrationRoles = ['student', 'alumni'];
+const registrationRoles = ['student', 'alumni', 'staff'];
+const universityDomains = { student: 'ogr.iu.edu.tr', staff: 'istanbul.edu.tr' };
 
 class UserModel {
     constructor() {
@@ -31,7 +32,7 @@ class UserModel {
                 if (Array.isArray(parsed)) {
                     this.users = parsed;
                     for (const user of this.users) {
-                        if (!registrationRoles.includes(user.role) || user.alumni_verification === 'approved') continue;
+                        if (!['student', 'alumni'].includes(user.role) || user.alumni_verification === 'approved') continue;
                         user.requested_role = user.role;
                         user.role = 'applicant';
                         user.alumni_verification = user.alumni_verification === 'rejected' ? 'rejected' : 'pending';
@@ -200,14 +201,14 @@ class UserModel {
         let age = userData.age !== undefined && userData.age !== '' ? Number(userData.age) : null;
         const city = (userData.city || '').trim();
         const chosenRole = (userData.role || (admin ? 'alumni' : '')).trim().toLowerCase();
-        const memberRole = registrationRoles.includes(chosenRole);
-        if (!memberRole && !(admin && ['admin', 'staff'].includes(chosenRole))) {
+        if (!registrationRoles.includes(chosenRole) && !(admin && chosenRole === 'admin')) {
             return { success: false, error: 'Choose a valid account type' };
         }
-        const requestedRole = memberRole ? chosenRole : null;
+        const requestedRole = chosenRole === 'alumni' ? chosenRole : null;
         const role = requestedRole ? 'applicant' : chosenRole;
-        const studentNumber = requestedRole ? (userData.student_number || '').trim() : '';
-        if (requestedRole && (!studentNumber || studentNumber.length > 50 || /[\s\p{Cc}]/u.test(studentNumber))) {
+        const requiresStudentNumber = chosenRole === 'student' || chosenRole === 'alumni';
+        const studentNumber = requiresStudentNumber ? (userData.student_number || '').trim() : '';
+        if (requiresStudentNumber && (!studentNumber || studentNumber.length > 50 || /[\s\p{Cc}]/u.test(studentNumber))) {
             return { success: false, error: 'Enter a valid student number (up to 50 characters, with no spaces).' };
         }
         const bio = (userData.bio || '').trim();
@@ -226,6 +227,10 @@ class UserModel {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(email)) {
             return { success: false, error: 'Please provide a valid email address' };
+        }
+        const domain = universityDomains[chosenRole];
+        if (domain && email.split('@')[1] !== domain) {
+            return { success: false, error: `Use your @${domain} email address for this account type.` };
         }
         if (!password) {
             return { success: false, error: 'Password is required' };
@@ -280,7 +285,7 @@ class UserModel {
 
         // 4. Role and Status determination
         const graduationDetails = (userData.graduation_details || '').trim();
-        const verification = requestedRole ? 'pending' : null;
+        const verification = requestedRole ? 'pending' : role === 'student' ? 'approved' : null;
         if (graduationDetails.length > 500) {
             return { success: false, error: 'Graduation details must be at most 500 characters.' };
         }
@@ -358,7 +363,7 @@ class UserModel {
         try {
             const { rows } = await db.query(`SELECT id, name, surname, email, graduation_details, graduation_year,
                 requested_role, application_student_number FROM users
-                WHERE role = 'applicant' AND alumni_verification = 'pending' ORDER BY id`);
+                WHERE role = 'applicant' AND alumni_verification = 'pending' AND requested_role = 'alumni' ORDER BY id`);
             if (!rows.some(account => account.application_student_number)) return rows;
             const { rows: [schema] } = await db.query("SELECT to_regclass('academic_records') IS NOT NULL AS available");
             if (!schema.available) return rows;
@@ -374,7 +379,8 @@ class UserModel {
             return rows.map(account => ({ ...account, matches: byNumber.get(account.application_student_number) || [] }));
         } catch (error) {
             if (db.isConnected) throw error;
-            return this.users.filter(user => user.role === 'applicant' && user.alumni_verification === 'pending');
+            return this.users.filter(user => user.role === 'applicant' && user.requested_role === 'alumni' &&
+                user.alumni_verification === 'pending');
         }
     }
 
@@ -386,12 +392,12 @@ class UserModel {
                 SET role = CASE WHEN $2 THEN requested_role ELSE role END,
                     alumni_verification = CASE WHEN $2 THEN 'approved' ELSE 'rejected' END, updated_at = NOW()
                 WHERE id = $1 AND role = 'applicant' AND alumni_verification = 'pending'
-                    AND requested_role IN ('student', 'alumni')`, [id, approve]);
+                    AND requested_role = 'alumni'`, [id, approve]);
             return result.rowCount === 1;
         } catch (error) {
             if (db.isConnected) throw error;
             const user = this.users.find(account => account.id === Number(id) && account.role === 'applicant' &&
-                account.alumni_verification === 'pending' && registrationRoles.includes(account.requested_role));
+                account.alumni_verification === 'pending' && account.requested_role === 'alumni');
             if (!user) return false;
             if (approve) user.role = user.requested_role;
             user.alumni_verification = approve ? 'approved' : 'rejected';
@@ -411,7 +417,7 @@ class UserModel {
     }
 
     localNetworkMembers() {
-        return this.users.filter(user => registrationRoles.includes(accountRole(user)) && user.password_hash &&
+        return this.users.filter(user => ['student', 'alumni'].includes(accountRole(user)) && user.password_hash &&
             user.status !== 'inactive');
     }
 

@@ -89,7 +89,7 @@
       "post": {
         "tags": ["API Users (ApiUserController)"],
         "summary": "Register a new user account with credentials",
-        "description": "Creates a pending membership application. An administrator must approve the application before the requested role is granted.",
+        "description": "Creates a student or staff account with the required university email domain, or submits an alumni application for administrator approval.",
         "requestBody": {
           "required": true,
           "content": {
@@ -595,7 +595,7 @@
       },
       "UserRegisterInput": {
         "type": "object",
-        "required": ["name", "surname", "email", "password", "birthday", "role", "student_number"],
+        "required": ["name", "surname", "email", "password", "birthday", "role"],
         "properties": {
           "name": {
             "type": "string",
@@ -636,11 +636,13 @@
           },
           "role": {
             "type": "string",
-            "enum": ["alumni", "student"],
+            "enum": ["alumni", "student", "staff"],
+            "description": "Students must use @ogr.iu.edu.tr. Staff must use @istanbul.edu.tr. Alumni require administrator approval.",
             "example": "alumni"
           },
           "student_number": {
             "type": "string",
+            "description": "Required for students and alumni.",
             "maxLength": 50,
             "example": "2020123456"
           },

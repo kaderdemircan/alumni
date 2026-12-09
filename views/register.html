@@ -472,7 +472,7 @@
                 grid-template-columns: 1fr;
             }
         }
-        #graduationFields[hidden] { display: none; }
+        #graduationFields[hidden], #studentNumberFields[hidden] { display: none; }
     </style>
     <link rel="stylesheet" href="/nav.css">
 </head>
@@ -489,7 +489,7 @@
             <div class="register-header-text">
                 <span class="ease-eyebrow">ACADEMIC COMMUNITY ONBOARDING</span>
                 <h1>Join the Alumni Network</h1>
-                <p>Apply for a student or alumni account to connect with the university community.</p>
+                <p>Register as a student, alumnus, or university staff member.</p>
             </div>
             <div>
                 <span class="ease-tag-pill">● SECURE REGISTRATION</span>
@@ -597,11 +597,12 @@
                         <select id="role" name="role" class="form-select" required>
                             <option value="student">Student</option>
                             <option value="alumni">Alumni</option>
+                            <option value="staff">Staff</option>
                         </select>
-                        <span class="input-hint">Your selected role becomes active after an administrator approves your application.</span>
+                        <span class="input-hint" id="roleRequirements">Students register with an @ogr.iu.edu.tr email address.</span>
                     </div>
 
-                    <div class="form-group">
+                    <div class="form-group" id="studentNumberFields">
                         <label class="form-label" for="studentNumber">Student Number <span class="req">*</span></label>
                         <input class="form-input" id="studentNumber" name="student_number" required maxlength="50">
                     </div>
@@ -736,17 +737,32 @@
         (function() {
             const form = document.getElementById('registerForm');
             const accountType = document.getElementById('role');
+            const email = document.getElementById('email');
+            const roleRequirements = document.getElementById('roleRequirements');
+            const studentNumberFields = document.getElementById('studentNumberFields');
+            const studentNumber = document.getElementById('studentNumber');
+            const registrationRequirements = {
+                student: 'Students register with an @ogr.iu.edu.tr email address.',
+                alumni: 'Alumni applications require administrator approval.',
+                staff: 'University staff register with an @istanbul.edu.tr email address.'
+            };
             const graduationYear = document.getElementById('graduationYear');
             const alumniFields = document.getElementById('graduationFields');
             graduationYear.max = new Date().getFullYear();
-            function updateGraduationFields() {
+            function updateRoleFields() {
                 const isAlumni = accountType.value === 'alumni';
+                const isStaff = accountType.value === 'staff';
+                roleRequirements.textContent = registrationRequirements[accountType.value];
+                email.placeholder = isAlumni ? 'you@example.com' : isStaff ? 'you@istanbul.edu.tr' : 'you@ogr.iu.edu.tr';
+                studentNumberFields.hidden = isStaff;
+                studentNumber.disabled = isStaff;
+                studentNumber.required = !isStaff;
                 alumniFields.hidden = !isAlumni;
                 alumniFields.querySelectorAll('input, select, textarea').forEach(field => { field.disabled = !isAlumni; });
                 graduationYear.required = isAlumni;
             }
-            accountType.addEventListener('change', updateGraduationFields);
-            updateGraduationFields();
+            accountType.addEventListener('change', updateRoleFields);
+            updateRoleFields();
             const birthdayInput = document.getElementById('birthday');
             const ageInput = document.getElementById('age');
             const passwordInput = document.getElementById('password');
@@ -856,7 +872,7 @@
                     city: document.getElementById('city').value.trim(),
                     phone: document.getElementById('phone').value.trim(),
                     role: document.getElementById('role').value,
-                    student_number: document.getElementById('studentNumber').value.trim(),
+                    student_number: studentNumber.disabled ? undefined : studentNumber.value.trim(),
                     bio: document.getElementById('bio').value.trim(),
                     ...Object.fromEntries([...new FormData(form)].filter(([name]) =>
                         ['graduation_details', 'graduation_year', 'faculty', 'department', 'country', 'employment_status'].includes(name)))

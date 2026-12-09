@@ -302,9 +302,9 @@ class AdminController {
                 <h2>${escapeHtml(account.name)} ${escapeHtml(account.surname)}</h2>
                 <dl class="admin-fields">
                     <dt>${t.email}</dt><dd>${escapeHtml(account.email)}</dd>
-                    <dt>${t.role}</dt><dd>${account.requested_role === 'student' ? t.student : t.alumni}</dd>
+                    <dt>${t.role}</dt><dd>${t.alumni}</dd>
                     <dt>${t.studentNumber}</dt><dd>${escapeHtml(account.application_student_number || '—')}</dd>
-                    ${account.requested_role === 'alumni' ? `<dt>${t.graduationYear}</dt><dd>${escapeHtml(account.graduation_year || '—')}</dd>` : ''}
+                    <dt>${t.graduationYear}</dt><dd>${escapeHtml(account.graduation_year || '—')}</dd>
                     <dt>${t.details}</dt><dd>${escapeHtml(account.graduation_details || '—')}</dd>
                     <dt>${t.academicMatch}</dt><dd>${account.matches?.length
                         ? `<ul>${account.matches.map(record => `<li>${escapeHtml([record.name + ' ' + record.surname, record.faculty,
@@ -829,7 +829,7 @@ class AdminController {
         const editPage = `/admin/users/${id}/edit`;
         if (!user) return redirect(res, '/admin/users', { error: 'Account not found.' });
         if (body.role !== user.role && (user.role === 'applicant' || ['student', 'alumni'].includes(body.role))) {
-            return redirect(res, editPage, { error: 'Use application review to grant a student or alumni role.' });
+            return redirect(res, editPage, { error: 'Grant alumni access through application review. New student accounts must use a university student email.' });
         }
         if (!['student', 'alumni', 'staff', 'admin', user.role].includes(body.role) ||
             !['active', 'inactive'].includes(body.status) || !body.name?.trim() || !body.surname?.trim() ||
