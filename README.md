@@ -2,7 +2,7 @@
 
 A comprehensive Alumni Tracking System designed to manage, connect, and engage with university/school alumni. The platform provides a centralized hub for tracking alumni data, fostering networking opportunities, and maintaining strong relationships between the institution and its graduates.
 
-LIVE: https://alumni-c2zy.onrender.com/admin/users
+**Live demo:** [Alumni Tracking System](https://alumni-c2zy.onrender.com/) · [Health check](https://alumni-c2zy.onrender.com/api/health)
 
 > 📖 **Documentation Links:** [Domain-Driven Design (DDD)](ddd.md) · [🎨 Brand Identity (brand.md)](brand.md) · [📐 Ease Health Design System (DESIGN.md)](DESIGN.md) · [🔌 Swagger UI Docs](#-rest-api-endpoints)
 
@@ -16,6 +16,8 @@ LIVE: https://alumni-c2zy.onrender.com/admin/users
 ## ✨ Features
 
 - **Full CRUD** for alumni records via both a Web UI and a REST JSON API
+- **Role-based access** for students, alumni, staff, and administrators
+- **Member profiles, mentorship, and events**, with sample events when no upcoming events are scheduled
 - **Request Logger:** Every request printed to the terminal with color-coded status codes and response times
 - **Error Logging:** All 4xx/5xx responses automatically appended to `logs/error.log`
 - **Themed Error Pages:** Custom 404 and 5xx pages with context-aware reasons, matching the project's design
@@ -129,6 +131,7 @@ flowchart TD
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| POST | `/api/register` | Register as a student or staff member, or submit an alumni application |
 | GET | `/api/users` | List all alumni |
 | GET | `/api/users/:id` | Get a single alumnus by ID |
 | POST | `/api/users` | Create a new alumnus |
@@ -143,8 +146,14 @@ flowchart TD
 
 | Method | URL | Description |
 |--------|-----|-------------|
-| GET | `/users` | Alumni directory + registration form |
-| POST | `/users` | Submit registration form |
+| GET | `/register` | Account registration |
+| GET | `/login` | Sign in |
+| GET | `/profile` | Member profile or application status |
+| GET | `/users` | Member directory |
+| POST | `/users` | Create a member record (admin) |
+| GET | `/events` | Upcoming events |
+| GET | `/mentorship` | Networking and mentorship |
+| GET | `/admin/alumni-review` | Review pending alumni applications (admin) |
 | GET | `/users/:id` | View alumnus profile |
 | GET | `/users/:id/edit` | Edit form (pre-filled) |
 | POST | `/users/:id/edit` | Submit edit form |
@@ -229,6 +238,24 @@ npm start
 ```
 
 Copy `.example.env` to `.env` to configure PostgreSQL, mail, and the public application URL. Open `http://localhost:8080` for the app and `http://localhost:8080/api/swagger` for the API documentation.
+
+For a local Docker setup, copy `.example.env` to `.env` and run `docker compose up --build -d` to start the app and PostgreSQL.
+
+## Registration and alumni review
+
+| Role | Registration requirements | Access |
+|------|---------------------------|--------|
+| Student | `@ogr.iu.edu.tr` email and student number | Immediate |
+| Staff | `@istanbul.edu.tr` email | Immediate |
+| Alumni | Student number and graduation year | After administrator approval |
+
+Student and staff registration checks the email domain. Mailbox ownership verification is currently unavailable. Public registration offers the three roles listed above. Administrators can review alumni applications at `/admin/alumni-review` and compare the submitted student number with academic records. Pending and rejected applicants can sign in to see their status at `/profile`. Rejecting an application preserves the account.
+
+## Render deployment
+
+The live demo runs on a free Render Docker Web Service and PostgreSQL instance configured in the Render dashboard. The web service builds the repository's `Dockerfile`, reads its PostgreSQL connection from `DATABASE_URL`, and uses `/api/health` to check readiness. The app applies database migrations at startup. Render's **On Commit** setting deploys pushes to GitHub's `main` branch.
+
+The repository's [`render.yaml`](render.yaml) defines a separate paid Blueprint with persistent storage. The free demo can sleep during inactivity, and its local application files are ephemeral. The current free database expires on **January 8, 2027**. Account records and administrator roles are stored in PostgreSQL. [Render free plan limits](https://render.com/docs/free)
 
 ## Outbound Services
 
